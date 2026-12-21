@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <title>Инвойс</title>
+  <path fill="#fff" stroke="#324760" stroke-width="2" stroke-linejoin="round"
+        d="M5 1h13l7 7v20a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2Z"/>
+  <path fill="#d4dfed" stroke="#324760" stroke-width="2" stroke-linejoin="round"
+        d="M17 1v6a2 2 0 0 0 2 2h6Z"/>
+  <path fill="#324760" d="M6 6h8v3H6zm0 6h14v2H6zm0 5h7v2H6zm0 5h5v2H6z"/>
+  <circle cx="22" cy="23" r="8" fill="#ffca55" stroke="#324760" stroke-width="2"/>
+  <path fill="none" stroke="#324760" stroke-width="2" stroke-linecap="round"
+        d="M24.5 19H21a2 2 0 0 0 0 4h2a2 2 0 0 1 0 4h-3.5M22 17.5V19m0 8v1.5"/>
+</svg>
