@@ -59,6 +59,8 @@ export function errorText(error) {
   const { status, data } = error.response;
   if (status === 403) return "Недостаточно прав для этого действия.";
   if (status === 401 || status === 419) return "Требуется вход в ERP.";
+  if (status === 404 && error.config?.url?.includes("/manuals/"))
+    return "Памятка ещё не добавлена в ERP.";
   if (status === 404) return "Запись или файл не найдены в ERP.";
   if (status === 413) return "Файл слишком большой.";
   if (status === 409 || status === 422)

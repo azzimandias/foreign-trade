@@ -110,18 +110,18 @@ function SearchModel({ eng, catalog = false, query, onChange }) {
   );
 }
 function Approval({ by }) {
+  const name = by?.name?.trim();
   return by ? (
     <span
       className="approval"
-      title={(by.name || "") + " · " + timestamp(by.time)}
+      title={[name, timestamp(by.time)].filter(Boolean).join(" · ")}
     >
       <Check />
-      {(by.name || "")
-        .trim()
-        .split(/\s+/)
-        .filter(Boolean)
-        .map((s, i) => (i ? s[0] + "." : s))
-        .join(" ")}{" "}
+      {name &&
+        name
+          .split(/\s+/)
+          .map((s, i) => (i ? s[0] + "." : s))
+          .join(" ")}
       <small>{date(by.time)}</small>
     </span>
   ) : (

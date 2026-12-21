@@ -115,7 +115,7 @@ try {
             : approved
               ? "Ожидает ВЭД"
               : "Ожидает инженеров",
-        engineer: approved ? { name: "Инженер", time: "2026-03-03" } : null,
+        engineer: approved ? { name: null, time: "2026-03-03" } : null,
         trade: accepted ? { name: "ВЭД", time: "2026-03-04" } : null,
         actions: {
           ...rights,
@@ -729,7 +729,12 @@ try {
   assert.match(conditions, /text-align:\s*center/);
   await click("Подтвердить для ВЭД");
   await l(".ant-modal .s1").waitFor();
+  await p.getByText(/^Подтверждено инженером · 03\.03\.(?:20)?26/).waitFor();
   await close();
+  assert.match(
+    await l(".orders .approval").first().getAttribute("title"),
+    /^03\.03\.(?:20)?26/,
+  );
   await first("button[title^='Дизайн']");
   await click("Общая (1) · Только просмотр");
   await l(".attachment").waitFor();
@@ -1185,7 +1190,14 @@ try {
   await click("Отмена");
   await close();
 
+  await p.route(
+    "**/api/import/data/v2/engineering/manuals/conditions",
+    (route) => route.fulfill({ status: 404, json: {} }),
+    { times: 1 },
+  );
   await p.goto(root + "engineering/manuals/conditions");
+  await p.getByText("Памятка ещё не добавлена в ERP.").waitFor();
+  await click("Повторить");
   const manualWidth = await textWidth(
     manualModal.locator(".detail-form > .rich"),
   );

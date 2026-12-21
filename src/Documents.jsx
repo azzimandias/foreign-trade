@@ -91,7 +91,9 @@ export function Document({
               order[key] && (
                 <span key={key}>
                   {i ? "Принято ВЭД" : "Подтверждено инженером"} ·{" "}
-                  {order[key].name}, {timestamp(order[key].time)}
+                  {[order[key].name?.trim(), timestamp(order[key].time)]
+                    .filter(Boolean)
+                    .join(", ")}
                 </span>
               ),
           )}
