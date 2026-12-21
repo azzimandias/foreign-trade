@@ -107,13 +107,29 @@ nav
   height: 2px;
   background: var(--sk-active-button);
 }
+.ui-topmenu nav > .manuals-trigger {
+  color: #d62219;
+  font-weight: 600;
+  gap: 6px;
+}
+.ui-topmenu nav > .manuals-trigger:is(:hover, :focus-visible, .ant-dropdown-open) {
+  color: #b61910;
+}
+.ui-topmenu nav > .manuals-trigger::after {
+  background: currentColor;
+}
+.manuals-alert {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #e72b1c;
+  color: white;
+  font: 700 12px/16px var(--ui-font);
+}
 .toolbar button:hover,
 .mini:hover {
   background: var(--ui-hover-row);
   text-decoration: none;
-}
-.short {
-  display: none;
 }
 .ui-pagebar {
   flex-wrap: wrap;
@@ -402,8 +418,31 @@ html[data-page-theme="main"] .invoice-summary.ant-descriptions .ant-descriptions
   background: transparent;
   padding: 0;
 }
-.sort svg.lucide {
-  width: 14px;
+.sort {
+  width: 100%;
+  gap: 2px;
+}
+.sort > span:first-child {
+  flex: 1;
+}
+.sort-icons {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 18px;
+  height: 24px;
+  border-radius: 2px;
+  background: rgb(0 0 0 / 8%);
+  font-size: 11px;
+  color: #bfc7cf;
+}
+.sort-icons .is-selected {
+  color: white;
+}
+.sort:hover .sort-icons {
+  background: rgb(0 0 0 / 16%);
 }
 .invoice,
 .sum {
@@ -922,9 +961,6 @@ small,
   .ui-topmenu-brand strong {
     display: none;
   }
-  .short {
-    display: inline;
-  }
   nav {
     padding-inline: 0;
   }
@@ -1017,26 +1053,33 @@ small,
     gap: var(--gap);
   }
 }
-.orders .badge span {
+.orders .badge {
+  border: 1px solid rgb(0 0 0 / 20%);
+  border-radius: 3px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
+}
+.orders .badge > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.orders .badge > span {
   display: none;
 }
 @media (min-width: 1280px) {
   .orders .badge {
-    display: inline-grid;
-    grid-template-columns: 1fr auto 1fr;
+    justify-content: flex-start;
     width: 155px;
-    gap: 0;
-    font-size: var(--ui-heading-size);
-    font-weight: var(--ui-heading-weight);
+    padding: 0 6px;
+    gap: 5px;
+    font-size: 12px;
+    line-height: 20px;
+    white-space: nowrap;
   }
-  .orders .badge svg {
-    justify-self: start;
-    margin-inline-start: 2px;
-    width: 14px;
-    height: 14px;
-  }
-  .orders .badge span {
-    display: inline;
+  .orders .badge > span {
+    display: block;
+    flex: 1 1 auto;
+    text-align: center;
   }
 }
 @media (max-width: 700px) {

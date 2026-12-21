@@ -9,9 +9,8 @@ import {
   Select,
   Tag,
 } from "antd";
+import { CaretDownFilled, CaretUpFilled } from "@ant-design/icons";
 import {
-  ArrowDown,
-  ArrowUp,
   Search,
   BookOpen,
   ExternalLink,
@@ -182,11 +181,16 @@ function OrderTable({ rows, eng, grouped, model, rights, open, asc, reverse }) {
     ...(model ? [["Кол-во", (o) => quantity(o, model)]] : []),
     [
       <button
+        type="button"
         className="sort"
         onClick={reverse}
-        title="Сортировать по дате размещения"
+        title={asc ? "Сначала новые заказы" : "Сначала старые заказы"}
       >
-        Дата заказа{asc ? <ArrowUp /> : <ArrowDown />}
+        <span>Дата заказа</span>
+        <span className="sort-icons" aria-hidden="true">
+          <CaretUpFilled className={asc ? "is-selected" : ""} />
+          <CaretDownFilled className={asc ? "" : "is-selected"} />
+        </span>
       </button>,
       (o) =>
         eng
@@ -198,6 +202,8 @@ function OrderTable({ rows, eng, grouped, model, rights, open, asc, reverse }) {
               "Состав заказа " + o.invoice,
               "link placed",
             ),
+      undefined,
+      asc ? "ascending" : "descending",
     ],
     ...(eng ? [po, invoice] : [invoice, po]),
     [
@@ -272,7 +278,7 @@ function OrderTable({ rows, eng, grouped, model, rights, open, asc, reverse }) {
     <table className={"ui-table orders " + (eng ? "eng" : "")}>
       <thead>
         <tr>
-          {columns.map(([label], i) => (
+          {columns.map(([label, , , sortDirection], i) => (
             <th
               key={i}
               title={
@@ -283,6 +289,7 @@ function OrderTable({ rows, eng, grouped, model, rights, open, asc, reverse }) {
                     : undefined
               }
               scope="col"
+              aria-sort={sortDirection}
             >
               {label}
             </th>

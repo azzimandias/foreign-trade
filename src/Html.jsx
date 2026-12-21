@@ -34,8 +34,8 @@ export function clean(html, { forEditor = false, display = forEditor } = {}) {
     let url = el.getAttribute(attr);
     if (url.startsWith(host + "/")) url = url.slice(host.length);
     if (/^\.\/ref[12]\.png$/.test(url))
-      url = "/import/data/v2/illustrations/" + url.slice(2, 6);
-    if (/^\/(files\/|import\/data\/v2\/)/.test(url))
+      url = "/api/import/data/v2/illustrations/" + url.slice(2, 6);
+    if (/^\/(files\/|api\/import\/data\/v2\/)/.test(url))
       el.setAttribute(attr, display ? host + url : url);
     if (display && attr === "href") {
       if (

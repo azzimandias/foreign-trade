@@ -2,7 +2,7 @@ import axios from "axios";
 
 export const host = location.protocol + "//" + location.hostname;
 export const base = (eng) =>
-  "/import/data/v2/" + (eng ? "engineering" : "trade");
+  "/api/import/data/v2/" + (eng ? "engineering" : "trade");
 export const api = axios.create({
   baseURL: host,
   timeout: 300000,
@@ -19,12 +19,7 @@ export async function loadSession(signal) {
   if (!local) return api.get(sessionPath, { signal });
   try {
     const session = await api.get(sessionPath, { signal, timeout: 5000 });
-    if (
-      session?.user &&
-      Array.isArray(session.acls) &&
-      session.acls.some((id) => [98, 120, 127].includes(Number(id)))
-    )
-      return session;
+    if (session?.user) return session;
   } catch (error) {
     if (axios.isCancel(error)) throw error;
   }

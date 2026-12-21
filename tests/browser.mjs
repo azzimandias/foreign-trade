@@ -76,7 +76,7 @@ try {
           user: { name: "QA", surname: "Тест" },
           acls,
         });
-      if (path.startsWith("/import/data/v2/assets/")) {
+      if (path.startsWith("/api/import/data/v2/assets/")) {
         if (post) {
           const name = req
             .postDataBuffer()
@@ -387,7 +387,7 @@ try {
   // Hold each startup request so the skeleton can be checked independently.
   const sessionGate = Promise.withResolvers();
   const ordersGate = Promise.withResolvers();
-  const ordersUrl = "http://localhost/import/data/v2/trade/orders";
+  const ordersUrl = "http://localhost/api/import/data/v2/trade/orders";
   await p.route(sessionUrl, async (route) => {
     await sessionGate.promise;
     await route.fallback();
@@ -958,7 +958,7 @@ try {
   assert.equal(writes[1].paid, true);
   assert.match(
     writes[1].payment,
-    /href="\/import\/data\/v2\/assets\/debts\/51\/act.pdf"/,
+    /href="\/api\/import\/data\/v2\/assets\/debts\/51\/act.pdf"/,
   );
   assert.deepEqual(writes[2], { key: 51, remove: true });
   await close();
@@ -1066,7 +1066,7 @@ try {
   await l(".rich img").waitFor();
   assert.match(
     report,
-    /src="\/import\/data\/v2\/assets\/report\/1\/image.png"/,
+    /src="\/api\/import\/data\/v2\/assets\/report\/1\/image.png"/,
   );
   assert.equal(
     calls.filter((c) => c.path.endsWith("/report") && c.post).length,
@@ -1252,7 +1252,7 @@ try {
   assert.match(manual, /<em>Вставка<\/em>/);
   assert.match(
     manual,
-    /src="\/import\/data\/v2\/assets\/manual-conditions\/0\/image.png"/,
+    /src="\/api\/import\/data\/v2\/assets\/manual-conditions\/0\/image.png"/,
   );
   assert.doesNotMatch(manual, /onclick|script|bad\(/);
 
@@ -1317,6 +1317,25 @@ try {
   assert.equal(url().pathname, "/engineering");
   assert.equal(await l(".ant-modal").count(), 0);
   assert.equal(await l("nav a").count(), 1);
+  for (const [permissions, home, tabs] of [
+    [[98], "/orders", ["Заказы"]],
+    [[120], "/engineering", ["Особые условия"]],
+    [["127"], "/engineering", ["Особые условия"]],
+    [[120, 127], "/engineering", ["Особые условия"]],
+    [[120, 98], "/orders", ["Заказы", "Особые условия"]],
+    [[127, "98"], "/orders", ["Заказы", "Особые условия"]],
+  ]) {
+    acls = permissions;
+    await p.goto(localhost);
+    await l(".orders").waitFor();
+    assert.equal(url().pathname, home);
+    assert.deepEqual(await l("nav a").allInnerTexts(), tabs);
+    assert.equal(await p.title(), "ВЭД · " + tabs[0]);
+  }
+  acls = [105];
+  await p.goto(localhost);
+  await p.getByText("Нет доступа к модулю ВЭД").waitFor();
+  assert.equal(await l("nav a").count(), 0);
   assert.deepEqual(errors, []);
   for (const check of checks) assert.deepEqual(check, [40, 31, true, false, 0]);
   console.log("OK");

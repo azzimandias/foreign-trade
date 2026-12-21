@@ -198,7 +198,7 @@ export default function Editor({
     onUploading(true);
     try {
       const { url, name, bytes } = await api.post(
-        "/import/data/v2/assets/" + scope + "/" + id,
+        "/api/import/data/v2/assets/" + scope + "/" + id,
         asForm({ file: item }),
       );
       if (editor.isDestroyed) return;

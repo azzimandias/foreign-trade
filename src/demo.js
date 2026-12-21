@@ -369,12 +369,12 @@ async function parseBody(data) {
 // После выбора демо ни один запрос клиента не должен попасть в ERP.
 export async function adapter(config) {
   const match = config.url.match(
-    /^\/import\/data\/v2\/(engineering|trade)\/(.+)$/,
+    /^\/api\/import\/data\/v2\/(engineering|trade)\/(.+)$/,
   );
   let data;
   if (
     config.method === "post" &&
-    config.url.startsWith("/import/data/v2/assets/")
+    config.url.startsWith("/api/import/data/v2/assets/")
   ) {
     data = await encode(config.data.get("file"));
   } else if (match) {

@@ -112,7 +112,7 @@ function App() {
   const { hash, search } = useLocation();
   if (error) return <Failure error={error} />;
   if (!session) return <PageSkeleton />;
-  const acl = session.acls.map(Number);
+  const acl = Array.isArray(session.acls) ? session.acls.map(Number) : [];
   const trade = acl.includes(98),
     engineering = acl.includes(120) || acl.includes(127);
   if (!trade && !engineering)
@@ -196,7 +196,7 @@ function Workspace({ trade, engineering, eng, user }) {
   const path = base(eng) + "/orders";
   const [{ data, error }, setData] = useData(path);
   useEffect(() => {
-    document.title = eng ? "ВЭД · Инженерный отдел" : "ВЭД · Заказы";
+    document.title = eng ? "ВЭД · Особые условия" : "ВЭД · Заказы";
   }, [eng]);
   if (error) return <Failure error={error} />;
   if (!data) return <PageSkeleton eng={eng} />;
@@ -245,8 +245,7 @@ function Workspace({ trade, engineering, eng, user }) {
               aria-current={eng ? "page" : undefined}
             >
               <ToolOutlined />
-              <span className="long">Инженерный отдел</span>
-              <span className="short">Инженеры</span>
+              Особые условия
             </Link>
           )}
           {!!menu.length && (
@@ -257,9 +256,15 @@ function Workspace({ trade, engineering, eng, user }) {
                 onClick: ({ key }) => open(key, undefined, true),
               }}
             >
-              <button aria-label="Памятки и инструкции">
+              <button
+                className="manuals-trigger"
+                aria-label="Памятки и инструкции"
+              >
                 <ReadOutlined />
                 <span className="long">Памятки и инструкции</span>
+                <span className="manuals-alert" aria-hidden="true">
+                  !
+                </span>
               </button>
             </Dropdown>
           )}
