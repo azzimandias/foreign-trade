@@ -75,7 +75,7 @@ export function EditorSkeleton() {
   );
 }
 
-export function DialogSkeleton({ kind, manual, rights }) {
+export function DialogSkeleton({ kind, manual, rights, showAmounts }) {
   const invoice = kind === "invoice";
   const design = kind === "design";
   const debts = kind === "debts";
@@ -90,10 +90,10 @@ export function DialogSkeleton({ kind, manual, rights }) {
       {invoice ? (
         <>
           <div className="loading-summary">
-            <Bars count={rights.commercial ? 8 : 7} />
+            <Bars count={showAmounts ? 8 : 7} />
           </div>
           <TableSkeleton
-            rows={30}
+            rows={4}
             widths={[
               13,
               7,
@@ -103,7 +103,7 @@ export function DialogSkeleton({ kind, manual, rights }) {
               8,
               8,
               8,
-              ...(rights.commercial ? [8, 8] : []),
+              ...(showAmounts ? [8, 8] : []),
               15,
             ]}
           />

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -32,7 +32,8 @@ import {
 import { FileText, FolderOpen } from "lucide-react";
 import Orders, { modelPath, sectionPath } from "./Orders";
 import { PageSkeleton, ModelSkeleton, DialogSkeleton } from "./Loading";
-import Invoice, { Model } from "./Invoice";
+import Invoice from "./Invoice";
+import Model from "./Model";
 import { titles, states } from "./data";
 import "./app.css";
 import "./assets/common-theme.css";
@@ -114,7 +115,7 @@ function App() {
   if (!session) return <PageSkeleton />;
   const acl = Array.isArray(session.acls) ? session.acls.map(Number) : [];
   const trade = acl.includes(98),
-    engineering = acl.includes(120) || acl.includes(127);
+    engineering = acl.includes(120) || (!trade && acl.includes(127));
   if (!trade && !engineering)
     return (
       <Result
@@ -138,19 +139,7 @@ function App() {
         (eng) =>
           (eng ? engineering : trade) && (
             <Route key={sectionPath(eng)} path={sectionPath(eng)}>
-              <Route
-                path="models/:modelId"
-                element={
-                  acl.includes(105) ? (
-                    <Equipment eng={eng} />
-                  ) : (
-                    <Result
-                      status="403"
-                      title="Нет доступа к характеристикам оборудования"
-                    />
-                  )
-                }
-              />
+              <Route path="models/:modelId" element={<Equipment eng={eng} />} />
               <Route
                 element={
                   <Workspace
@@ -180,17 +169,18 @@ function Equipment({ eng }) {
   const path = /^[1-9]\d*$/.test(modelId)
     ? base(eng) + "/models/" + modelId
     : null;
-  const [{ data, error }] = useData(path);
+  const [{ data, error }, setData] = useData(path);
   if (!path) return <Navigate replace to={sectionPath(eng)} />;
   return error ? (
     <Failure error={error} />
   ) : data ? (
-    <Model m={data} />
+    <Model key={path} m={data} eng={eng} path={path} onSaved={setData} />
   ) : (
     <ModelSkeleton />
   );
 }
 function Workspace({ trade, engineering, eng, user }) {
+  const [hideAmounts, setHideAmounts] = useState(false);
   const navigate = useNavigate();
   const { search } = useLocation();
   const path = base(eng) + "/orders";
@@ -201,6 +191,7 @@ function Workspace({ trade, engineering, eng, user }) {
   if (error) return <Failure error={error} />;
   if (!data) return <PageSkeleton eng={eng} />;
   const { orders, rights } = data;
+  const showAmounts = rights.commercial && !hideAmounts;
   const name = [user.surname, user.name].filter(Boolean).join(" ") || "Профиль";
   function open(kind, id, manual = false) {
     const target = manual ? "manuals/" + kind : id ? id + "/" + kind : kind;
@@ -302,13 +293,91 @@ function Workspace({ trade, engineering, eng, user }) {
           )}
         </div>
       </header>
-      <Orders {...{ eng, orders, open, rights }} />
-      <Outlet context={{ eng, orders, rights, refresh }} />
+      <Orders
+        {...{ eng, orders, open, rights, showAmounts }}
+        toggleAmounts={() => setHideAmounts((hidden) => !hidden)}
+      />
+      <Outlet context={{ eng, orders, rights, refresh, showAmounts }} />
     </>
   );
 }
+function DialogBody(props) {
+  const [loading, setLoading] = useState(!props.legend);
+  const reveal = useCallback((stack) => {
+    if (!stack) return;
+    const placeholder = stack.previousElementSibling;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setLoading(false);
+      return;
+    }
+    const fade = () => {
+      setLoading(false);
+      stack.animate([{ opacity: 0 }, { opacity: 1 }], 180);
+    };
+    if (!placeholder) {
+      fade();
+      return;
+    }
+
+    const content = stack.closest(".ant-modal-content");
+    const modal = content.closest(".ant-modal");
+    const width = modal.offsetWidth;
+    const height = content.offsetHeight;
+    // Keep the skeleton visible but let the loaded content determine the size.
+    placeholder.classList.add("dialog-overlay");
+    const targetWidth = modal.offsetWidth;
+    const targetHeight = content.offsetHeight;
+    if (width === targetWidth && height === targetHeight) {
+      fade();
+      return;
+    }
+
+    stack.inert = true;
+    const timing = { duration: 260, easing: "cubic-bezier(.2, 0, .2, 1)" };
+    const resize = modal.animate(
+      [
+        { width: width + "px", minWidth: 0 },
+        { width: targetWidth + "px", minWidth: 0 },
+      ],
+      timing,
+    );
+    const grow = content.animate(
+      [{ height: height + "px" }, { height: targetHeight + "px" }],
+      timing,
+    );
+    grow.onfinish = () => {
+      stack.inert = false;
+      fade();
+    };
+    return () => {
+      grow.onfinish = null;
+      grow.cancel();
+      resize.cancel();
+    };
+  }, []);
+
+  return (
+    <>
+      {loading && (
+        <div className="stack dialog-placeholder">
+          <DialogSkeleton {...props} />
+        </div>
+      )}
+      <Suspense fallback={null}>
+        {props.legend ? (
+          <div className="stack" ref={reveal}>
+            <Legend />
+          </div>
+        ) : (
+          <Details {...props} reveal={reveal} />
+        )}
+      </Suspense>
+    </>
+  );
+}
+
 function Dialog({ legend = false }) {
-  const { eng, orders, rights, refresh } = useOutletContext();
+  const { eng, orders, rights, refresh, showAmounts } = useOutletContext();
   const params = useParams();
   const { search, state } = useLocation();
   const navigate = useNavigate();
@@ -342,7 +411,7 @@ function Dialog({ legend = false }) {
       width={
         documentModal
           ? "min-content"
-          : ({ invoice: 1130, legend: 520 }[kind] ?? 840)
+          : ({ invoice: "max-content", legend: 520 }[kind] ?? 840)
       }
       onCancel={() =>
         state?.fromList ? navigate(-1) : navigate(list, { replace: true })
@@ -355,19 +424,22 @@ function Dialog({ legend = false }) {
       }
       maskClosable={false}
     >
-      <div className="stack">
-        <Suspense fallback={<DialogSkeleton {...{ kind, manual, rights }} />}>
-          {legend ? (
-            <Legend />
-          ) : (
-            <Details {...{ kind, manual, order, eng, rights, refresh }} />
-          )}
-        </Suspense>
-      </div>
+      <DialogBody
+        {...{ legend, kind, manual, order, eng, rights, refresh, showAmounts }}
+      />
     </Modal>
   );
 }
-function Details({ kind, manual, order, eng, rights, refresh }) {
+function Details({
+  kind,
+  manual,
+  order,
+  eng,
+  rights,
+  refresh,
+  reveal,
+  showAmounts,
+}) {
   const { message } = AntApp.useApp();
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -376,9 +448,13 @@ function Details({ kind, manual, order, eng, rights, refresh }) {
   const path = root + kind;
   const [{ data, error }, setData] = useData(path);
   const [related] = useData(kind === "debts" ? root + "related" : null);
-  if (error || related.error) return <Failure error={error || related.error} />;
-  if (!data || (kind === "debts" && !related.data))
-    return <DialogSkeleton {...{ kind, manual, rights }} />;
+  if (error || related.error)
+    return (
+      <div className="stack" ref={reveal}>
+        <Failure error={error || related.error} />
+      </div>
+    );
+  if (!data || (kind === "debts" && !related.data)) return null;
   const actions = data.actions ?? order?.actions ?? rights;
   async function reload() {
     const [detail] = await Promise.all([
@@ -426,17 +502,19 @@ function Details({ kind, manual, order, eng, rights, refresh }) {
   }
   if (stale)
     return (
-      <Result
-        status="warning"
-        title="Не удалось обновить данные"
-        extra={
-          <Button
-            onClick={() => reload().catch((e) => message.error(errorText(e)))}
-          >
-            Обновить без повторной отправки
-          </Button>
-        }
-      />
+      <div className="stack">
+        <Result
+          status="warning"
+          title="Не удалось обновить данные"
+          extra={
+            <Button
+              onClick={() => reload().catch((e) => message.error(errorText(e)))}
+            >
+              Обновить без повторной отправки
+            </Button>
+          }
+        />
+      </div>
     );
   const props = {
     order: order ? { ...order, ...data } : null,
@@ -446,33 +524,35 @@ function Details({ kind, manual, order, eng, rights, refresh }) {
     change,
   };
   return (
-    <fieldset
-      key={revision}
-      className="detail-form"
-      disabled={saving}
-      aria-busy={saving}
-    >
-      {kind === "invoice" ? (
-        <Invoice {...props} />
-      ) : kind === "design" ? (
-        <Files {...props} />
-      ) : kind === "debts" ? (
-        <Debts
-          {...props}
-          orders={related.data.orders}
-          debts={data.debts}
-          staff={data.staff}
-          save={change}
-        />
-      ) : (
-        <Document
-          {...props}
-          kind={kind}
-          manuals={{ [kind]: data.text }}
-          saveManual={(text) => change({ text })}
-        />
-      )}
-    </fieldset>
+    <div className="stack" ref={reveal}>
+      <fieldset
+        key={revision}
+        className="detail-form"
+        disabled={saving}
+        aria-busy={saving}
+      >
+        {kind === "invoice" ? (
+          <Invoice {...props} showAmounts={showAmounts} />
+        ) : kind === "design" ? (
+          <Files {...props} />
+        ) : kind === "debts" ? (
+          <Debts
+            {...props}
+            orders={related.data.orders}
+            debts={data.debts}
+            staff={data.staff}
+            save={change}
+          />
+        ) : (
+          <Document
+            {...props}
+            kind={kind}
+            manuals={{ [kind]: data.text }}
+            saveManual={(text) => change({ text })}
+          />
+        )}
+      </fieldset>
+    </div>
   );
 }
 const css = getComputedStyle(document.documentElement);

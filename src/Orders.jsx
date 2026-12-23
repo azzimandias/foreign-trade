@@ -2,16 +2,19 @@ import { Fragment, useState, useRef, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   AutoComplete,
+  Checkbox,
+  Tooltip,
   Input,
   Pagination,
   Button,
   Segmented,
   Select,
-  Tag,
 } from "antd";
 import { CaretDownFilled, CaretUpFilled } from "@ant-design/icons";
 import {
   Search,
+  Eye,
+  EyeOff,
   BookOpen,
   ExternalLink,
   Check,
@@ -45,7 +48,13 @@ function State({ order }) {
   );
 }
 export { State };
-function SearchModel({ eng, catalog = false, query, onChange }) {
+export function SearchModel({
+  eng,
+  catalog = false,
+  query,
+  onChange,
+  children,
+}) {
   const [options, setOptions] = useState([]),
     [hint, setHint] = useState("");
   useEffect(() => {
@@ -82,31 +91,33 @@ function SearchModel({ eng, catalog = false, query, onChange }) {
   }, [query, catalog, eng]);
   const placeholder = catalog ? "Поиск по каталогу" : "Модель в заказах";
   return (
-    <AutoComplete
-      className="search"
-      value={query}
-      options={options}
-      allowClear
-      notFoundContent={hint}
-      defaultActiveFirstOption
-      onChange={(value, option) => {
-        if (option?.item) return;
-        onChange(value || "");
-      }}
-      onSelect={(_, option) => {
-        const m = option.item;
-        onChange(m.model || m.description || String(m.id), m.id);
-        if (catalog) window.open(modelUrl(m.id, eng), "_blank", "noopener");
-      }}
-    >
-      <Input
-        prefix={catalog ? <BookOpen /> : <Search />}
-        suffix={catalog ? <ExternalLink /> : null}
-        maxLength={150}
-        aria-label={placeholder}
-        placeholder={placeholder}
-      />
-    </AutoComplete>
+    <div className="search">
+      <AutoComplete
+        value={query}
+        options={options}
+        allowClear
+        notFoundContent={hint}
+        defaultActiveFirstOption
+        onChange={(value, option) => {
+          if (option?.item) return;
+          onChange(value || "");
+        }}
+        onSelect={(_, option) => {
+          const m = option.item;
+          onChange(m.model || m.description || String(m.id), m.id);
+          if (catalog) window.open(modelUrl(m.id, eng), "_blank", "noopener");
+        }}
+      >
+        <Input
+          prefix={catalog ? <BookOpen /> : <Search />}
+          suffix={catalog ? <ExternalLink /> : null}
+          maxLength={150}
+          aria-label={placeholder}
+          placeholder={placeholder}
+        />
+      </AutoComplete>
+      {children}
+    </div>
   );
 }
 function Approval({ by }) {
@@ -140,7 +151,17 @@ function Payments({ order: o }) {
     ? o.payments.map((n, i) => <span key={i}>{n}</span>)
     : "—";
 }
-function OrderTable({ rows, eng, grouped, model, rights, open, asc, reverse }) {
+function OrderTable({
+  rows,
+  eng,
+  grouped,
+  model,
+  rights,
+  open,
+  asc,
+  reverse,
+  showAmounts,
+}) {
   const [active, setActive] = useState("");
   function link(o, key, children, title, cls = "link") {
     return (
@@ -244,11 +265,9 @@ function OrderTable({ rows, eng, grouped, model, rights, open, asc, reverse }) {
           ["Подтверждено отделом ВЭД", (o) => <Approval by={o.trade} />],
         ]
       : [
+          ...(showAmounts ? [["Сумма", (o) => number(o.amount), "sum"]] : []),
           ...(rights.commercial
-            ? [
-                ["Сумма", (o) => number(o.amount), "sum"],
-                ["Оплата", (o) => <Payments order={o} />, "payments"],
-              ]
+            ? [["Оплата", (o) => <Payments order={o} />, "payments"]]
             : []),
           ["Дата отгрузки", (o) => date(o.shipped)],
           [
@@ -323,7 +342,14 @@ function OrderTable({ rows, eng, grouped, model, rights, open, asc, reverse }) {
     </table>
   );
 }
-export default function Orders({ eng, orders, rights, open }) {
+export default function Orders({
+  eng,
+  orders,
+  rights,
+  open,
+  showAmounts,
+  toggleAmounts,
+}) {
   const [params, setParams] = useSearchParams();
   const filters = params.get("filters") === "1";
   const grouped = eng && params.get("group") === "1";
@@ -340,6 +366,11 @@ export default function Orders({ eng, orders, rights, open }) {
     Number.isSafeInteger(modelId) && modelId > 0
       ? { id: modelId, model: params.get("q") || "#" + modelId }
       : null;
+  const modelOnly = !!model && params.get("modelOnly") === "1";
+  const modelFilterLabel = "Только заказы с этой моделью";
+  function toggleModelFilter() {
+    update({ modelOnly: modelOnly ? null : 1, page: null });
+  }
   function update(values, replace = false) {
     const next = new URLSearchParams(params);
     for (const [key, value] of Object.entries(values)) {
@@ -351,7 +382,9 @@ export default function Orders({ eng, orders, rights, open }) {
   const scroller = useRef();
   const filtered = orders.filter(
     (o) =>
-      (!supplier || o.supplier === supplier) && (!phase || o.status === phase),
+      (!supplier || o.supplier === supplier) &&
+      (!phase || o.status === phase) &&
+      (!modelOnly || Object.hasOwn(o.quantities ?? {}, model.id)),
   );
   filtered.sort(
     (a, b) =>
@@ -365,13 +398,13 @@ export default function Orders({ eng, orders, rights, open }) {
   const rows = filtered.slice(start, start + size);
   useEffect(() => {
     scroller.current.scrollTop = 0;
-  }, [current, asc, size, grouped, supplier, phase, modelId]);
-  const filterCount = Number(!!supplier) + Number(!!phase);
+  }, [current, asc, size, grouped, supplier, phase, modelId, modelOnly]);
+  const filterCount = Number(!!supplier) + Number(!!phase) + Number(modelOnly);
   const filterLabel = filterCount ? "Фильтры · " + filterCount : "Фильтры";
   const controls = (
     <div className="row controls">
       <Button
-        type={filters || phase || supplier ? "primary" : "default"}
+        type={filters || filterCount ? "primary" : "default"}
         aria-label={filterLabel}
         aria-expanded={filters}
         aria-controls="order-filters"
@@ -407,21 +440,49 @@ export default function Orders({ eng, orders, rights, open }) {
             eng={eng}
             query={model?.model ?? params.get("q") ?? ""}
             onChange={(q, id) =>
-              update({ q, model: id, page: null }, !id && !!q)
+              update({ q, model: id, modelOnly: null, page: null }, !id && !!q)
             }
+          >
+            {model && (
+              <Tooltip
+                title={modelOnly ? "Снять фильтр по модели" : modelFilterLabel}
+              >
+                <Button
+                  icon={<Eye />}
+                  type={modelOnly ? "primary" : "default"}
+                  aria-label={modelFilterLabel}
+                  aria-pressed={modelOnly}
+                  onClick={toggleModelFilter}
+                />
+              </Tooltip>
+            )}
+          </SearchModel>
+          <SearchModel
+            eng={eng}
+            catalog
+            query={params.get("catalog") || ""}
+            onChange={(catalog) => update({ catalog }, true)}
           />
-          {!eng && rights.properties && (
-            <>
-              <SearchModel
-                eng={eng}
-                catalog
-                query={params.get("catalog") || ""}
-                onChange={(catalog) => update({ catalog }, true)}
-              />
-              <Tag color="red" className="commercial-warning">
-                Внимание! Коммерческая информация!
-              </Tag>
-            </>
+          {!eng && (rights.commercial || rights.properties) && (
+            <button
+              type="button"
+              className="commercial-warning"
+              role="switch"
+              aria-checked={!!showAmounts}
+              aria-label="Внимание! Коммерческая информация! Показывать суммы заказов"
+              disabled={!rights.commercial}
+              title={
+                !rights.commercial
+                  ? "Нет доступа к суммам"
+                  : showAmounts
+                    ? "Скрыть суммы"
+                    : "Показать суммы"
+              }
+              onClick={toggleAmounts}
+            >
+              {showAmounts ? <Eye /> : <EyeOff />}
+              <span>Внимание! Коммерческая информация!</span>
+            </button>
           )}
         </div>
       </div>
@@ -466,10 +527,20 @@ export default function Orders({ eng, orders, rights, open }) {
                   ...states.map((value) => ({ value, label: value })),
                 ]}
               />
+              {model && (
+                <Checkbox checked={modelOnly} onChange={toggleModelFilter}>
+                  {modelFilterLabel}
+                </Checkbox>
+              )}
               <Button
-                disabled={!supplier && !phase}
+                disabled={!filterCount}
                 onClick={() =>
-                  update({ supplier: null, status: null, page: null })
+                  update({
+                    supplier: null,
+                    status: null,
+                    modelOnly: null,
+                    page: null,
+                  })
                 }
               >
                 Сбросить фильтры
@@ -479,7 +550,7 @@ export default function Orders({ eng, orders, rights, open }) {
         )}
         <div className="scroll" ref={scroller}>
           <OrderTable
-            {...{ rows, eng, grouped, model, rights, open, asc }}
+            {...{ rows, eng, grouped, model, rights, open, asc, showAmounts }}
             reverse={() => update({ sort: asc ? null : "asc", page: null })}
           />
           {!rows.length && <p>По выбранным фильтрам заказов нет</p>}

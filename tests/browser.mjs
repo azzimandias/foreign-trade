@@ -141,7 +141,7 @@ try {
             report: !!report,
             conditions: true,
             containers: [],
-            quantities: { 42: 5 },
+            quantities: i % 2 ? {} : { 42: 5 },
             ...(!eng && { amount: 10, payments: [] }),
           })),
         });
@@ -167,6 +167,9 @@ try {
             line: i + 1,
             id: item.id + i,
             model: "M" + (item.id + i),
+            ...(i === 59 && {
+              doc: "Декларация о соответствии и сертификат соответствия",
+            }),
             ...(!eng && { price: 2, cost: 10 }),
           })),
           totals: {
@@ -432,7 +435,9 @@ try {
     ["1/debts", ".ui-card"],
     ["manuals/memo", ".ant-skeleton"],
   ]) {
-    const requestUrl = ordersUrl + "/" + path;
+    const requestUrl = path.startsWith("manuals/")
+      ? new URL(path, ordersUrl).href
+      : ordersUrl + "/" + path;
     const gate = Promise.withResolvers();
     await p.route(requestUrl, async (route) => {
       await gate.promise;
@@ -448,10 +453,14 @@ try {
         modal.getAnimations().map((animation) => animation.finished),
       );
     });
-    for (const width of [1280, 320]) {
+    for (const width of [320, 1280]) {
       await p.setViewportSize({ width, height: 720 });
+      if (path === "1/invoice" && width === 1280) {
+        const loading = await l(".ant-modal-content").boundingBox();
+        assert.ok(loading.width <= 840 && loading.height < 450);
+      }
       assert.equal(
-        await l(".ant-modal .stack").evaluate(
+        await l(".ant-modal .dialog-placeholder").evaluate(
           (el) => el.scrollWidth - el.clientWidth,
         ),
         0,
@@ -463,7 +472,21 @@ try {
     }
     gate.resolve();
     await l(".ant-modal .detail-form").waitFor({ state: "attached" });
+    if (path === "1/invoice") {
+      await p.waitForFunction(() => {
+        const el = document.querySelector(".invoice-modal .ant-modal-content");
+        return (
+          el.offsetWidth > 840 &&
+          el.offsetWidth < 1130 &&
+          el.offsetHeight > 379 &&
+          el.offsetHeight < 688 &&
+          el.querySelector(".dialog-loading")?.checkVisibility() &&
+          getComputedStyle(el.querySelector(".details")).visibility === "hidden"
+        );
+      });
+    }
     await l(".dialog-loading").waitFor({ state: "detached" });
+    await l(".ant-modal .detail-form").waitFor({ state: "visible" });
     await p.unroute(requestUrl);
     await p.setViewportSize({ width: 1280, height: 720 });
   }
@@ -615,7 +638,7 @@ try {
   await l(".search input").first().fill("M42");
   await l(".option").first().click();
   await l("footer b").waitFor();
-  assert.match(await l("footer b").innerText(), /300/);
+  assert.equal(await l("footer b").innerText(), "M42 · 150 шт.");
   assert.ok(
     calls.some(
       (c) =>
@@ -839,13 +862,55 @@ try {
   await quantityColumn.waitFor();
   assert.equal(await l(".orders tbody td").first().innerText(), "5");
   assert.equal(url().searchParams.get("model"), "42");
+  const modelOnly = l(".search").getByRole("button", {
+    name: "Только заказы с этой моделью",
+  });
+  assert.equal(await modelOnly.getAttribute("aria-pressed"), "false");
+  assert.equal(
+    await l(".orders tbody tr").nth(1).locator("td").first().innerText(),
+    "0",
+  );
+  await modelOnly.click();
+  await p.waitForURL((u) => u.searchParams.get("modelOnly") === "1");
+  assert.equal(await l(".orders .invoice").count(), 30);
+  assert.equal(await l("footer b").innerText(), "M42 · 150 шт.");
+  await p.reload();
+  await modelOnly.waitFor();
+  assert.equal(await modelOnly.getAttribute("aria-pressed"), "true");
+  await click("Фильтры · 1");
+  await click("Сбросить фильтры");
+  assert.equal(await modelOnly.getAttribute("aria-pressed"), "false");
+  assert.equal(await l(".orders .invoice").count(), 50);
+  await click("Фильтры");
+  await modelOnly.click();
   await modelSearch.fill("");
+  assert.equal(url().searchParams.has("modelOnly"), false);
   await quantityColumn.waitFor({ state: "detached" });
   assert.equal(url().searchParams.has("model"), false);
   assert.equal(await l(".orders thead th").first().innerText(), "Дата заказа");
+  const amountsSwitch = p.getByRole("switch", {
+    name: /Коммерческая информация/,
+  });
+  assert.ok(await amountsSwitch.isChecked());
+  await amountsSwitch.click();
+  assert.equal(await l(".orders td.sum").count(), 0);
+  assert.ok(await l(".orders td.payments").count());
+  await first(".invoice");
+  await l(".details").waitFor();
+  assert.doesNotMatch(await l(".ant-modal").innerText(), /Цена|Сумма/);
+  await close();
+  assert.equal(await amountsSwitch.isChecked(), false);
+  await amountsSwitch.click();
+  await l(".orders td.sum").first().waitFor();
   await first(".invoice");
   await l(".details").waitFor();
   assert.match(await l(".ant-modal").innerText(), /Сумма/);
+  await l(".invoice-modal").evaluate(async (modal) => {
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+    await Promise.allSettled(modal.getAnimations().map((a) => a.finished));
+  });
   for (const name of ["stock", "pl", "pivot"])
     assert.equal(
       await l('.ant-modal a[href$="/orders/1/' + name + '"]').count(),
@@ -889,6 +954,18 @@ try {
         };
       });
     const scroll = modal.locator(".scroll");
+    if (width === 1440) {
+      assert.ok(await modal.evaluate((el) => el.offsetWidth > 1130));
+      assert.equal(
+        await modal
+          .locator(".ant-modal-content")
+          .evaluate((el) => el.offsetHeight),
+        height - 32,
+      );
+      assert.ok(
+        await scroll.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      );
+    }
     await scroll.evaluate((el) => el.scrollTo(0, 0));
     await modal.screenshot({ path: "test-results/invoice-" + width + ".png" });
     const before = await layout();
@@ -924,6 +1001,20 @@ try {
   await l(".orders .badge.s2").first().waitFor();
   await first('button[title^="Задолженности"]');
   await click("Добавить запись");
+  async function checkDebtHeader() {
+    const positions = await l(
+      ".formgrid :is(.ant-select, .ant-input-number, .ant-checkbox-wrapper)",
+    ).evaluateAll((fields) => fields.map((el) => el.offsetTop));
+    assert.equal(new Set(positions).size, 1);
+  }
+  await checkDebtHeader();
+  const currency = l(".formgrid .ant-select").nth(1);
+  await currency.click();
+  await click("EUR");
+  await l(".formgrid .ant-input-number").waitFor();
+  await checkDebtHeader();
+  await currency.click();
+  await click("Долг не определён");
   await editor.first().fill("Проверка брака");
   await editor.last().fill("Возврат");
   assert.ok(
@@ -1290,7 +1381,7 @@ try {
     query.get("catalog"),
   );
   assert.match(await l(".filters").innerText(), /Принято в работу/);
-  assert.equal(await l(".orders tbody td").first().innerText(), "5");
+  assert.equal(await l(".orders tbody td").first().innerText(), "0");
   await first(".invoice");
   await l(".details").waitFor();
   assert.equal(url().pathname, "/orders/26/invoice");
@@ -1335,7 +1426,7 @@ try {
     [["127"], "/engineering", ["Особые условия"]],
     [[120, 127], "/engineering", ["Особые условия"]],
     [[120, 98], "/orders", ["Заказы", "Особые условия"]],
-    [[127, "98"], "/orders", ["Заказы", "Особые условия"]],
+    [[127, "98"], "/orders", ["Заказы"]],
   ]) {
     acls = permissions;
     await p.goto(localhost);
@@ -1344,6 +1435,16 @@ try {
     assert.deepEqual(await l("nav a").allInnerTexts(), tabs);
     assert.equal(await p.title(), "ВЭД · " + tabs[0]);
   }
+  acls = [98, 127];
+  for (const path of ["engineering/1/conditions", "#engineering"]) {
+    await p.goto(localhost + path);
+    await l(".orders:not(.eng)").waitFor();
+    assert.equal(url().pathname, "/orders");
+    assert.deepEqual(await l("nav a").allInnerTexts(), ["Заказы"]);
+  }
+  await p.goto(localhost + "orders/1/conditions");
+  await l(".ant-modal").waitFor();
+  assert.equal(url().pathname, "/orders/1/conditions");
   acls = [105];
   await p.goto(localhost);
   await p.getByText("Нет доступа к модулю ВЭД").waitFor();

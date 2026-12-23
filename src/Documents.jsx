@@ -225,6 +225,7 @@ export function Debts({ order, orders, debts, save, rights, staff }) {
               Валюта
               <Select
                 {...field("currency")}
+                popupMatchSelectWidth={200}
                 options={options(["USD", "EUR", unknown])}
               />
             </label>

@@ -3,41 +3,7 @@ import { Download } from "lucide-react";
 import { date, number } from "./data";
 import { host, base } from "./api";
 import { modelUrl } from "./Orders";
-export function Model({ m }) {
-  const props = {
-    "Код ТН ВЭД": m.code || "—",
-    "Масса нетто": number(m.net) + " кг",
-    "Масса в индивидуальной упаковке": number(m.weight) + " кг",
-    "Масса в групповой упаковке на единицу": number(m.group) + " кг",
-    "Единиц в коробке": m.pack,
-    "Объём единицы": number(m.volume) + " м³",
-    "Разрешительные документы": (
-      <span className={m.valid ? "" : "red"}>{m.doc}</span>
-    ),
-    Сертификаты: m.certificates?.join(", ") || "—",
-    Комплектация: m.equipment || "—",
-    Примечание: m.note || "—",
-  };
-  return (
-    <main className="ui-card property">
-      <div className="ui-card-heading">Карточка оборудования</div>
-      <div className="ui-card-body">
-        <h1>{m.model}</h1>
-        <h3>{m.description}</h3>
-        <Descriptions
-          bordered
-          column={1}
-          items={Object.entries(props).map(([label, children]) => ({
-            key: label,
-            label,
-            children,
-          }))}
-        />
-      </div>
-    </main>
-  );
-}
-export default function Invoice({ order: o, eng, rights }) {
+export default function Invoice({ order: o, eng, rights, showAmounts }) {
   const t = o.totals;
   const fields = {
     model: "Модель\nоборудования",
@@ -48,14 +14,14 @@ export default function Invoice({ order: o, eng, rights }) {
     volume: "Объём,\nм³/шт.",
     gross: "Брутто, кг",
     cube: "Объём, м³",
-    ...(rights.commercial && { price: "Цена", cost: "Сумма" }),
+    ...(showAmounts && { price: "Цена", cost: "Сумма" }),
     doc: "Разрешительные\nдокументы",
   };
   const info = {
     Инвойс: o.invoice,
     PO: o.po,
     "Дата заявки": date(o.placed),
-    ...(rights.commercial && { Сумма: number(o.amount) }),
+    ...(showAmounts && { Сумма: number(o.amount) }),
     Объём: number(t.cube) + " м³",
     "Масса брутто": number(t.gross) + " кг",
     "Грузовых мест": t.places,
@@ -105,7 +71,7 @@ export default function Invoice({ order: o, eng, rights }) {
                       !i.valid && ["model", "doc"].includes(k) ? "red" : ""
                     }
                   >
-                    {k === "model" && rights.properties && Number(i.id) > 0 ? (
+                    {k === "model" && Number(i.id) > 0 ? (
                       <a
                         target="_blank"
                         rel="noopener"

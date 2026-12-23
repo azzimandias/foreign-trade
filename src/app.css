@@ -168,6 +168,23 @@ nav
 .searches:has(.commercial-warning) .ant-input-prefix {
   margin-right: calc(var(--gap) / 2);
 }
+.orders-bar button.commercial-warning {
+  background: #fff2f0;
+  border-color: #ffccc7;
+  color: var(--danger);
+  gap: 5px;
+}
+.orders-bar button.commercial-warning[aria-checked="false"] {
+  background: var(--ui-alt-row);
+  border-color: var(--ui-border);
+  color: var(--ui-text);
+}
+.orders-bar button.commercial-warning:enabled:hover {
+  border-color: currentColor;
+}
+.commercial-warning svg {
+  flex: none;
+}
 .orders-bar .commercial-warning {
   display: inline-flex;
   flex: none;
@@ -183,6 +200,21 @@ nav
 }
 .search {
   width: clamp(210px, 19vw, 300px);
+  display: flex;
+  align-items: center;
+}
+.search .ant-select {
+  flex: 1;
+  min-width: 0;
+}
+.search:has(> .ant-btn) .ant-input-affix-wrapper {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.search > .ant-btn {
+  margin-inline-start: -1px;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
 }
 .search .ant-input-prefix,
 .search .ant-input-suffix,
@@ -554,6 +586,22 @@ small,
 .stack > * {
   flex: none;
 }
+.dialog-placeholder:not(.dialog-overlay) + .stack {
+  display: none;
+}
+.ant-modal-body:has(> .dialog-overlay) {
+  position: relative;
+  flex-grow: 1;
+  overflow: hidden;
+}
+.stack.dialog-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.dialog-overlay + .stack {
+  visibility: hidden;
+}
 .ant-modal.document-modal {
   --available-width: calc(100% - 2 * var(--gap));
   min-width: min(840px, var(--available-width));
@@ -627,6 +675,7 @@ small,
   position: sticky;
   top: 0;
   z-index: 1;
+  gap: 1px;
 }
 .editor-content {
   display: contents;
@@ -647,23 +696,48 @@ small,
 }
 .formgrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: 1fr 1fr 1.4fr auto;
+  align-items: end;
   gap: var(--gap);
+}
+.formgrid:has(.ant-input-number) {
+  grid-template-columns: 1fr 108px 156px 1.5fr auto;
 }
 .formgrid > label:not(.ant-checkbox-wrapper) {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 4px;
+}
+.formgrid > .ant-checkbox-wrapper {
+  align-items: center;
+  min-height: var(--ui-pagination-size);
+  white-space: nowrap;
 }
 .formgrid .ant-input-number {
   width: 100%;
+}
+@media (max-width: 810px) {
+  .debts-modal .formgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 540px) {
+  .debts-modal .formgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 :is(.design-modal, .invoice-modal) .ant-modal-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   gap: var(--gap);
+}
+.design-modal .ant-modal-content {
   height: min(80dvh, 860px);
+}
+.invoice-modal .ant-modal-content {
+  max-height: calc(100dvh - 32px);
 }
 :is(.design-modal, .invoice-modal) .stack {
   margin-top: 0;
@@ -673,9 +747,17 @@ small,
 :is(.design-modal, .invoice-modal) .detail-form {
   height: 100%;
 }
+.ant-modal.invoice-modal {
+  min-width: min(1130px, calc(100vw - 32px));
+}
+.ant-modal.invoice-modal:has(.dialog-placeholder:not(.dialog-overlay)) {
+  min-width: 0;
+  max-width: min(840px, calc(100vw - 32px));
+}
 .invoice-modal .scroll {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   scroll-padding-block: var(--ui-heading-height) var(--ui-row-height);
 }
@@ -684,7 +766,6 @@ small,
 }
 @media (max-width: 575px), (max-height: 650px) {
   .ant-modal.invoice-modal .ant-modal-content {
-    height: calc(100dvh - 32px);
     padding: var(--ui-card-padding);
   }
   .invoice-modal .detail-form {
@@ -881,7 +962,7 @@ small,
     --gap: 5px;
     padding-block: 4px;
   }
-  .orders-bar .commercial-warning.ant-tag {
+  .orders-bar button.commercial-warning {
     font-size: 12px;
     padding-inline: 5px;
     text-wrap: balance;

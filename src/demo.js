@@ -93,13 +93,10 @@ const manuals = {
   memoDI:
     "После согласования условий подтвердите заказ и уточните дату отгрузки.",
   memoDIVed: "Перед печатью проверьте модель и расположение логотипа.",
-  packing:
-    "На каждую коробку нанесите номер заказа, модель и количество изделий.",
-  conditions: "Укажите требования к маркировке и комплектации каждой позиции.",
+  conditions:
+    "<p>Укажите требования к маркировке и комплектации каждой позиции.</p><h2>Порядок взаимодействия инженерного отдела и ВЭД</h2><p>Инженеры согласуют условия, затем отдел ВЭД передаёт их поставщику.</p>",
   memoDesignLayout: "Приложите исходный макет и образец этикетки с размерами.",
   memoReklForm: "Укажите номер инвойса и приложите фотографии повреждений.",
-  interaction:
-    "Инженеры согласуют условия, затем отдел ВЭД передаёт их поставщику.",
 };
 
 const storageKey = "foreign-trade.demo.v1";
@@ -263,7 +260,35 @@ function read(state, path, query, eng) {
         .includes(query.trim().toLowerCase()),
     );
   const [resource, id, kind] = path.split("/");
-  if (resource === "models") return models.find((m) => m.id === Number(id));
+  if (resource === "models") {
+    const m = models.find((item) => item.id === Number(id));
+    if (!m) return;
+    return {
+      ...m,
+      editable: true,
+      code: "",
+      revision: "demo",
+      individual: {
+        width: "300",
+        height: "200",
+        depth: "150",
+        weight: String(m.weight),
+        verified: [],
+      },
+      groupBox:
+        m.pack > 1
+          ? {
+              width: "600",
+              height: "400",
+              depth: "450",
+              qty: String(m.pack),
+              weight: String(m.group * m.pack),
+              verified: [],
+            }
+          : null,
+      ...state.cards?.[id],
+    };
+  }
   if (resource === "manuals") return { text: state.manuals[id] };
   const o = orders.find((item) => item.id === Number(id));
   if (resource !== "orders" || !o) return;
@@ -328,6 +353,11 @@ function updateDebt(state, o, body) {
 
 function write(state, path, body, eng) {
   const [resource, id, kind] = path.split("/");
+  if (resource === "models") {
+    state.cards ??= {};
+    state.cards[id] = { ...state.cards[id], ...body };
+    return read(state, path, "", eng);
+  }
   if (resource === "manuals" && Object.hasOwn(titles, id)) {
     state.manuals[id] = body.text;
     return { text: body.text };
