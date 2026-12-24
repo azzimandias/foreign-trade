@@ -775,16 +775,21 @@ small,
 .design-folders {
   flex: 1;
   min-height: calc(2 * var(--ui-row-height));
-  overflow-y: auto;
-  scrollbar-gutter: stable;
+  overflow-y: scroll;
   border: 1px solid var(--ui-border);
 }
 .design-folders > p {
   margin: var(--ui-card-padding);
   color: var(--muted);
 }
+.design-folder {
+  --folder-inset: 10px;
+  --folder-icon: 16px;
+  --branch-offset: calc(var(--folder-icon) / 2 + var(--gap));
+}
 .design-folder + .design-folder,
-.folder-contents,
+.folder-contents > :first-child,
+.file + .folder-upload,
 .file + .file {
   border-top: 1px solid var(--ui-divider);
 }
@@ -807,6 +812,7 @@ small,
   min-width: 0;
   min-height: var(--ui-row-height);
   padding: var(--ui-cell-padding);
+  padding-inline: var(--folder-inset);
   justify-content: flex-start;
   text-align: left;
   font-weight: var(--ui-heading-weight);
@@ -818,24 +824,68 @@ small,
 .folder-toggle:hover {
   background: var(--ui-hover-row);
 }
+.folder-toggle > svg {
+  width: var(--folder-icon);
+}
 .folder-toggle[aria-expanded="true"] > svg:first-child {
   transform: rotate(90deg);
 }
-.folder-contents {
-  padding-left: calc(4 * var(--gap));
+.folder-panel {
+  display: grid;
+  grid-template-rows: 1fr;
 }
-.folder-contents > small,
-.folder-upload {
+.folder-panel[inert] {
+  grid-template-rows: 0fr;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .folder-panel {
+    transition: grid-template-rows 200ms ease;
+  }
+  .folder-toggle > svg:first-child {
+    transition: transform 200ms ease;
+  }
+}
+.folder-contents {
+  overflow: hidden;
+  padding-left: calc(var(--folder-inset) + 2 * (var(--folder-icon) + var(--gap)));
+}
+.file {
+  position: relative;
+}
+.file::before,
+.file:has(+ .file, + .folder-upload)::after {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--branch-offset));
+  border-left: 1px solid var(--ui-bar-border);
+}
+.file::before {
+  top: -1px;
+  bottom: 50%;
+  width: calc(var(--branch-offset) - 3px);
+  border-bottom: 1px solid var(--ui-bar-border);
+}
+.file:has(+ .file, + .folder-upload)::after {
+  top: 50%;
+  bottom: 0;
+}
+.folder-contents > small {
   display: flex;
   align-items: center;
   min-height: var(--ui-row-height);
+}
+.folder-upload > .row {
+  padding-block: var(--gap);
   padding-right: var(--gap);
 }
-.folder-upload {
-  padding-block: var(--gap);
+.folder-heading > .ant-upload-wrapper,
+.folder-heading > .ant-btn,
+.file > .ant-btn {
+  flex: none;
 }
-.folder-upload .ant-upload-wrapper {
-  max-width: 100%;
+.file .file-download {
+  flex: 0 0 var(--ui-pagination-size);
+  height: var(--ui-pagination-size);
 }
 .attachment {
   margin-right: auto;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Input, Popconfirm, Upload } from "antd";
 import {
   FileText,
@@ -9,7 +9,8 @@ import {
   Folder,
   FolderPlus,
   Download,
-  Upload as UploadIcon,
+  Plus,
+  X,
   ChevronRight,
   FolderOpen,
   Paperclip,
@@ -54,6 +55,7 @@ export function Attachment({ file, order, eng, folder }) {
         {file.name}
       </a>
       <a
+        className="file-download"
         href={local ? url : path + "?" + params}
         title="Скачать"
         download={file.name}
@@ -93,6 +95,36 @@ export function Remove({ title, action }) {
     </Popconfirm>
   );
 }
+function FolderPanel({ expanded, children }) {
+  const panel = useRef(null);
+  const [mounted, setMounted] = useState(expanded);
+
+  useLayoutEffect(() => {
+    if (expanded) {
+      setMounted(true);
+      return;
+    }
+    // Keep the rows in place until the closing transition finishes.
+    const [transition] = panel.current.getAnimations();
+    if (!transition) {
+      setMounted(false);
+      return;
+    }
+    const hide = () => setMounted(false);
+    transition.addEventListener("finish", hide);
+    transition.addEventListener("cancel", hide);
+    return () => {
+      transition.removeEventListener("finish", hide);
+      transition.removeEventListener("cancel", hide);
+    };
+  }, [expanded]);
+
+  return (
+    <div className="folder-panel" ref={panel} inert={!expanded}>
+      {(expanded || mounted) && children}
+    </div>
+  );
+}
 function DesignFolder({ item, order, eng, change, can, expanded, setOpen }) {
   const { name: folder, files, readOnly } = item;
   const [pending, setPending] = useState([]);
@@ -126,16 +158,35 @@ function DesignFolder({ item, order, eng, change, can, expanded, setOpen }) {
           </span>
         </button>
         {writable && (
-          <Remove
-            title="Удалить папку со всем содержимым?"
-            action={async () => {
-              if (await change({ action: "removeFolder", folder }))
-                setOpen(folder, false);
-            }}
-          />
+          <>
+            <Upload
+              multiple
+              showUploadList={false}
+              beforeUpload={() => false}
+              fileList={pending}
+              onChange={({ fileList }) => {
+                setPending(fileList);
+                if (!expanded) setOpen(folder, true);
+              }}
+            >
+              <Button
+                type="text"
+                title="Выбрать файлы"
+                aria-label={`Выбрать файлы для папки «${folder}»`}
+                icon={<Plus />}
+              />
+            </Upload>
+            <Remove
+              title="Удалить папку со всем содержимым?"
+              action={async () => {
+                if (await change({ action: "removeFolder", folder }))
+                  setOpen(folder, false);
+              }}
+            />
+          </>
         )}
       </div>
-      {expanded && (
+      <FolderPanel expanded={expanded}>
         <div className="folder-contents">
           {files.map((file) => (
             <div className="file" key={file.name}>
@@ -150,31 +201,40 @@ function DesignFolder({ item, order, eng, change, can, expanded, setOpen }) {
               )}
             </div>
           ))}
-          {!files.length && <small>В папке нет файлов</small>}
-          {writable && (
-            <div className="row folder-upload">
-              <Upload
-                multiple
-                beforeUpload={() => false}
-                fileList={pending}
-                onChange={({ fileList }) => setPending(fileList)}
-              >
-                <Button icon={<UploadIcon />}>Выбрать файлы</Button>
-              </Upload>
-              {conflicts && (
-                <span className="red">
-                  Имена файлов в одной папке должны отличаться
-                </span>
-              )}
-              {!!pending.length && (
+          {writable && !!pending.length && (
+            <div className="folder-upload">
+              {pending.map((file) => (
+                <div className="file" key={file.uid}>
+                  <Paperclip />
+                  <span className="attachment">{file.name}</span>
+                  <Button
+                    type="text"
+                    title="Убрать из списка"
+                    aria-label={`Убрать ${file.name} из списка`}
+                    icon={<X />}
+                    onClick={() =>
+                      setPending(pending.filter((f) => f !== file))
+                    }
+                  />
+                </div>
+              ))}
+              <div className="row">
                 <Button type="primary" disabled={conflicts} onClick={upload}>
                   Загрузить ({pending.length})
                 </Button>
-              )}
+                {conflicts && (
+                  <span className="red">
+                    Имена файлов в одной папке должны отличаться
+                  </span>
+                )}
+              </div>
             </div>
           )}
+          {!files.length && !pending.length && (
+            <small>В папке нет файлов</small>
+          )}
         </div>
-      )}
+      </FolderPanel>
     </section>
   );
 }
@@ -187,9 +247,10 @@ export default function Files({ order, actions, change, eng }) {
     (f) => f.name.toLowerCase() === name.trim().toLowerCase(),
   );
   function setOpen(folder, open) {
-    setExpanded((prev) =>
-      open ? [...prev, folder] : prev.filter((key) => key !== folder),
-    );
+    setExpanded((prev) => {
+      if (open) return prev.includes(folder) ? prev : [...prev, folder];
+      return prev.filter((key) => key !== folder);
+    });
   }
   async function createFolder() {
     const folder = name.trim();

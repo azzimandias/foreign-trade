@@ -30,6 +30,7 @@ try {
     '<div align="center"><font size="4" face="Arial" color="#336699">Памятка</font></div><table><tr><td>Груз</td></tr></table><p><a href="/files/import/plan.pdf">План</a></p>';
   let conditions = "Проверить маркировку";
   let acls = [98, 120, 105];
+  const printFile = "long-file-name-for-printing.pdf";
   let folders = [
     { name: "Общая", readOnly: true, files: [{ name: "box.pdf" }] },
     { name: "Упаковка", readOnly: false, files: [{ name: "label.pdf" }] },
@@ -233,10 +234,10 @@ try {
           if (
             !target ||
             target.readOnly ||
-            !body.includes('filename="new.pdf"')
+            !body.includes(`filename="${printFile}"`)
           )
             return reply({}, 422);
-          target.files.push({ name: "new.pdf" });
+          target.files.push({ name: printFile });
         } else {
           const { action, folder, name } = req.postDataJSON();
           if (action === "create")
@@ -343,7 +344,10 @@ try {
   await p.goto(localhost + "orders/1/design");
   await p.getByPlaceholder("Название папки").fill("Печать");
   await click("Создать папку");
-  await l(".folder-upload input[type=file]").setInputFiles(demoFile);
+  await l(".design-folder")
+    .filter({ hasText: "Печать" })
+    .locator(".folder-heading input[type=file]")
+    .setInputFiles(demoFile);
   await l(".folder-upload button.ant-btn-primary").click();
   await click("Печать (1)");
   await p.reload();
@@ -761,13 +765,29 @@ try {
   await first("button[title^='Дизайн']");
   await click("Общая (1) · Только просмотр");
   await l(".attachment").waitFor();
-  assert.equal(await l(".ant-upload").count(), 0);
+  assert.equal(
+    await l(".design-folder:has(.attachment) .ant-upload").count(),
+    0,
+  );
   assert.match(
     await l(".file a[title=Скачать]").getAttribute("href"),
     /name=box.pdf&download=1/,
   );
   const folder = (name) => l(".design-folder").filter({ hasText: name });
-  const toggle = (name) => folder(name).locator(".folder-toggle").click();
+  const toggle = async (name) => {
+    const target = folder(name);
+    await target.locator(".folder-toggle").click();
+    const closed = await target
+      .locator(".folder-panel")
+      .evaluate(async (el) => {
+        await Promise.all(
+          el.getAnimations().map((animation) => animation.finished),
+        );
+        return el.inert;
+      });
+    if (closed)
+      await target.locator(".folder-contents").waitFor({ state: "detached" });
+  };
   await toggle("Упаковка");
   assert.equal(await l(".folder-toggle[aria-expanded=true]").count(), 2);
   assert.equal(await l(".file").count(), 2);
@@ -778,40 +798,101 @@ try {
   await click("Создать папку");
   const printFolder = folder("Печать");
   await printFolder.getByText("В папке нет файлов").waitFor();
-  await printFolder.locator('input[type="file"]').setInputFiles({
-    name: "new.pdf",
-    mimeType: "application/pdf",
-    buffer: Buffer.from("test"),
+  await toggle("Печать");
+  const chooseButton = printFolder.getByRole("button", {
+    name: "Выбрать файлы для папки «Печать»",
   });
+  const removeButton = printFolder.locator(
+    '.folder-heading button[title="Удалить"]',
+  );
+  const chooseBox = await chooseButton.boundingBox();
+  const removeBox = await removeButton.boundingBox();
+  assert.equal(chooseBox.y, removeBox.y);
+  assert.ok(chooseBox.x < removeBox.x);
+  const chooserPromise = p.waitForEvent("filechooser");
+  await chooseButton.click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles(
+    [printFile, "new.pdf"].map((name) => ({
+      name,
+      mimeType: "application/pdf",
+      buffer: Buffer.from("test"),
+    })),
+  );
+  const uploadButton = await printFolder
+    .getByRole("button", { name: "Загрузить (2)" })
+    .boundingBox();
+  const pendingFiles = printFolder.locator(".folder-upload .file");
+  const lastPending = await pendingFiles.last().boundingBox();
+  assert.ok(uploadButton.y >= lastPending.y + lastPending.height);
+  await pendingFiles.last().locator("button").click();
   await printFolder.getByText("Загрузить (1)").waitFor();
   await toggle("Печать");
-  assert.equal(await l(".folder-upload").count(), 1);
+  assert.equal(await printFolder.locator(".folder-upload").count(), 0);
   await toggle("Печать");
   await printFolder.getByText("Загрузить (1)").click();
   await printFolder.locator(".attachment").waitFor();
-  await printFolder
-    .locator(".ant-upload-list-item")
-    .waitFor({ state: "detached" });
+  await printFolder.locator(".folder-upload").waitFor({ state: "detached" });
   assert.equal(
-    await printFolder.getByText("new.pdf", { exact: true }).count(),
+    await printFolder.getByText(printFile, { exact: true }).count(),
     1,
   );
   assert.equal(
     await folder("Упаковка").locator(".attachment").innerText(),
     "label.pdf",
   );
+  await printFolder.locator('input[type="file"]').setInputFiles(demoFile);
+  const checkFileLayout = async () => {
+    const plus = await chooseButton.locator("svg").boundingBox();
+    const download = await printFolder
+      .locator("a[title=Скачать] svg")
+      .boundingBox();
+    assert.equal(plus.x + plus.width / 2, download.x + download.width / 2);
+    const saved = await printFolder
+      .locator(".folder-contents > .file")
+      .boundingBox();
+    const pending = await pendingFiles.boundingBox();
+    const title = await printFolder
+      .locator(".folder-toggle > span")
+      .boundingBox();
+    const icon = await printFolder
+      .locator(".folder-toggle > svg")
+      .last()
+      .boundingBox();
+    const branch = await printFolder
+      .locator(".file")
+      .first()
+      .evaluate((el) => {
+        const style = getComputedStyle(el, "::before");
+        const rect = el.getBoundingClientRect();
+        return {
+          x: rect.x + parseFloat(style.left),
+          y: rect.y + el.clientTop + parseFloat(style.top),
+        };
+      });
+    assert.equal(saved.x, title.x);
+    assert.equal(pending.x, title.x);
+    assert.equal(branch.x, icon.x + icon.width / 2);
+    assert.equal(branch.y, saved.y);
+    const submit = await printFolder.getByText("Загрузить (1)").boundingBox();
+    assert.ok(pending.y >= saved.y + saved.height);
+    assert.ok(submit.y >= pending.y + pending.height);
+  };
+  await checkFileLayout();
   await p.screenshot({ path: "test-results/design-expanded.png" });
   await p.setViewportSize({ width: 320, height: 800 });
+  await checkFileLayout();
   await p.screenshot({ path: "test-results/design-mobile.png" });
   assert.equal(
     await l(".stack").evaluate((el) => el.scrollWidth - el.clientWidth),
     0,
   );
   await p.setViewportSize({ width: 1440, height: 900 });
+  await pendingFiles.locator("button").click();
   await printFolder.locator('.file button[title="Удалить"]').click();
   await l(".ant-popconfirm .ant-btn-primary").click();
   await printFolder.getByText("В папке нет файлов").waitFor();
-  await printFolder.locator('.folder-heading button[title="Удалить"]').click();
+  await removeButton.click();
   await l(".ant-popconfirm .ant-btn-primary").click();
   await printFolder.waitFor({ state: "detached" });
   assert.equal(await l(".folder-toggle[aria-expanded=true]").count(), 1);
@@ -829,12 +910,24 @@ try {
         ),
       );
     const before = await layout();
+    const foldersPanel = l(".design-folders");
+    const panelWidth = await foldersPanel.evaluate((el) => el.clientWidth);
+    const scrollFolders = () =>
+      foldersPanel.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+        return el.scrollTop;
+      });
+    assert.equal(
+      await foldersPanel.evaluate((el) => getComputedStyle(el).overflowY),
+      "scroll",
+    );
+    assert.equal(await scrollFolders(), 0);
     await toggle("Архив");
-    const scrolled = await l(".design-folders").evaluate((el) => {
-      el.scrollTop = el.scrollHeight;
-      return el.scrollTop;
-    });
-    assert.ok(scrolled > 0);
+    assert.ok((await scrollFolders()) > 0);
+    assert.equal(
+      await foldersPanel.evaluate((el) => el.clientWidth),
+      panelWidth,
+    );
     assert.deepEqual(await layout(), before);
     assert.equal(
       await l(".design-modal .stack").evaluate(
@@ -843,6 +936,7 @@ try {
       0,
     );
     await toggle("Архив");
+    assert.equal(await scrollFolders(), 0);
     assert.deepEqual(await layout(), before);
   }
   await p.setViewportSize({ width: 1440, height: 900 });
