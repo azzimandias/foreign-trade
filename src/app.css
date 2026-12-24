@@ -126,7 +126,6 @@ nav
   color: white;
   font: 700 12px/16px var(--ui-font);
 }
-.toolbar button:hover,
 .mini:hover {
   background: var(--ui-hover-row);
   text-decoration: none;
@@ -444,8 +443,7 @@ html[data-page-theme="main"] .invoice-summary.ant-descriptions .ant-descriptions
 .sort,
 .link,
 .badge,
-.mini,
-.toolbar button {
+.mini {
   border: 0;
   background: transparent;
   padding: 0;
@@ -671,25 +669,8 @@ small,
 .debt-text {
   flex-shrink: 0;
 }
-.debt-text .toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  gap: 1px;
-}
-.editor-content {
-  display: contents;
-}
-.editor .toolbar,
 .manual-modal .ant-upload-wrapper {
   flex: none;
-}
-.document-modal:not(.debts-modal) .editor {
-  overflow: auto;
-}
-.document-modal:not(.debts-modal) .tiptap {
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
 }
 .end {
   justify-content: flex-end;
@@ -903,64 +884,32 @@ small,
   margin: 16px auto;
   width: min(760px, 96%);
 }
-.editor {
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius);
-}
-.toolbar {
-  background: var(--ui-alt-row);
-  padding: 4px;
-  gap: 2px;
-  border-bottom: 1px solid var(--ui-divider);
-}
-.toolbar button,
-.toolbar input {
-  width: 27px;
-  height: 27px;
-}
-.toolbar button[aria-pressed="true"] {
-  color: var(--ui-heading-text);
-  background: var(--sk-active-button);
-  border-radius: var(--radius);
-}
-.toolbar button:disabled {
-  cursor: default;
-  opacity: 0.4;
-}
-.toolbar input {
-  padding: 2px;
-  border: 0;
-}
-.toolbar select {
-  font-size: var(--ui-heading-size);
-  padding-inline: 3px;
-  max-width: 92px;
-}
 .rich {
-  line-height: 1.55;
+  line-height: 1.35;
+  color: #000;
   overflow: auto;
   max-width: 100%;
+}
+.rich p {
+  margin: 0;
+}
+.report-modal .rich h1 {
+  margin: 10px;
+  font-size: 16px;
+  letter-spacing: 2px;
+  text-align: center;
 }
 .rich a {
   display: inline;
 }
-.editor .tiptap {
-  padding: var(--gap) var(--ui-card-padding);
-  flex-grow: 1;
-  min-height: min(140px, 20dvh);
+.report-modal .rich h1:has(table) {
+  font-size: inherit;
 }
-.editor .tiptap:focus {
-  outline: 1px solid var(--sk-active-button);
-  outline-offset: -1px;
-}
-.editor .tiptap > :first-child {
+.rich > :first-child {
   margin-top: 0;
 }
-.editor .tiptap > :last-child {
+.rich > :last-child {
   margin-bottom: 0;
-}
-.editor .tiptap .ProseMirror-selectednode {
-  outline: 2px solid var(--sk-active-button);
 }
 .rich img {
   max-width: 100%;
@@ -969,12 +918,18 @@ small,
 .rich table {
   border-collapse: collapse;
 }
-.rich :is(td, th) > p:only-child {
-  margin: 0;
+.rich :is(td, th) {
+  border: 1px solid #000;
+  padding: 0 6px;
+  vertical-align: top;
 }
-.rich td,
-.rich th {
-  border: 1px solid var(--ui-border);
+.rich table[border="0"] > :is(thead, tbody, tfoot) > tr > :is(td, th) {
+  border: 0;
+}
+.rich td:empty::after,
+.rich th:empty::after,
+.rich p:empty::after {
+  content: "\00a0";
 }
 @media (max-width: 1500px) {
   html[data-page-theme="main"] .orders-bar:has(.commercial-warning) {
@@ -1217,7 +1172,6 @@ small,
   .rich :is(p, div, li) {
     margin-inline: 0 !important;
     text-indent: 0 !important;
-    text-align: left !important;
   }
   .rich table,
   .rich td {

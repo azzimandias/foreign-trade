@@ -1,0 +1,48 @@
+.editor {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+}
+.editor .jodit-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  --jd-border-radius: var(--radius);
+  --jd-color-border: var(--ui-border);
+  --jd-color-background-light-gray: var(--ui-alt-row);
+}
+.editor .jodit-toolbar__box {
+  flex: none;
+}
+.editor .jodit-workplace {
+  flex: 1 1 0;
+  min-height: 0 !important;
+}
+.editor .jodit-wysiwyg.rich {
+  font: inherit;
+  color: #000;
+  line-height: 1.35;
+  padding: var(--gap) calc(var(--ui-card-padding) - 1px);
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.debt-text .jodit-toolbar__box {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.debt-text .jodit-workplace {
+  flex: auto;
+  min-height: 140px !important;
+}
+.debt-text .jodit-wysiwyg.rich {
+  scrollbar-gutter: auto;
+  min-height: 140px !important;
+}
+.editor .uploading-file {
+  position: absolute;
+  bottom: 8px;
+  right: 12px;
+  z-index: 2;
+}

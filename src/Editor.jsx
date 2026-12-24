@@ -1,131 +1,28 @@
-import { useRef, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { App } from "antd";
-import { EditorContent, useEditor } from "@tiptap/react";
-import { Extension } from "@tiptap/core";
-import StarterKit from "@tiptap/starter-kit";
-import Image from "@tiptap/extension-image";
-import TextAlign from "@tiptap/extension-text-align";
-import { TextStyleKit } from "@tiptap/extension-text-style";
-import { TableKit } from "@tiptap/extension-table";
-import Subscript from "@tiptap/extension-subscript";
-import Superscript from "@tiptap/extension-superscript";
+import { Jodit } from "jodit";
+import "jodit/esm/plugins/justify/justify.js";
+import "jodit/esm/plugins/paste/paste.js";
+import "jodit/esm/plugins/paste-from-word/paste-from-word.js";
+import "jodit/esm/plugins/table-keyboard-navigation/table-keyboard-navigation.js";
+import { isHtmlFromWord } from "jodit/esm/core/helpers/checker/is-html-from-word.js";
+import {
+  readWordListItems,
+  wrapWordListItems,
+} from "jodit/esm/core/helpers/html/word-lists.js";
+import "jodit/es2021/jodit.min.css";
 import { api, asForm, host, errorText } from "./api";
 import { clean } from "./Html";
-import { EditorSkeleton } from "./Loading";
-import {
-  Bold,
-  Italic,
-  Underline,
-  Strikethrough,
-  AlignLeft,
-  AlignRight,
-  AlignCenter,
-  AlignJustify,
-  List,
-  ListOrdered,
-  Link,
-  ImagePlus,
-  Paperclip,
-  RemoveFormatting,
-  Undo,
-  Redo,
-} from "lucide-react";
+import "./Editor.css";
 
-// Сохраняем размеры, отступы и цвета из старых документов ERP.
-const documentStyles = Extension.create({
-  name: "documentStyles",
-  addGlobalAttributes() {
-    return [
-      {
-        types: [
-          "table",
-          "tableCell",
-          "tableHeader",
-          "tableRow",
-          "paragraph",
-          "heading",
-          "image",
-        ],
-        attributes: {
-          layout: {
-            default: null,
-            parseHTML: (element) => {
-              const style = element.style;
-              return [...style]
-                .filter((key) =>
-                  /^(width|height|margin|margin-left|margin-bottom|padding-left|line-height|background-color|color|font-size|font-family)$/.test(
-                    key,
-                  ),
-                )
-                .map((key) => key + ": " + style.getPropertyValue(key))
-                .join("; ");
-            },
-            renderHTML: ({ layout }) => (layout ? { style: layout } : {}),
-          },
-        },
-      },
-    ];
-  },
-});
-
-const extensions = [
-  StarterKit.configure({
-    link: { openOnClick: false, autolink: false, linkOnPaste: false },
-    trailingNode: false,
-  }),
-  TextStyleKit,
-  TextAlign.configure({
-    types: ["heading", "paragraph", "tableCell", "tableHeader"],
-  }),
-  // В старых памятках есть встроенные изображения. Новые загружаем в ERP.
-  Image.configure({ inline: true, allowBase64: true }),
-  // Стандартный TableView сбрасывает заданную в HTML ширину таблицы.
-  TableKit.configure({ table: { View: null } }),
-  Subscript,
-  Superscript,
-  documentStyles,
-];
-const fonts = [
-  "Segoe UI",
-  "Arial",
-  "Calibri",
-  "Georgia",
-  "Times New Roman",
-  "Courier New",
-];
-const sizes = [10, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36, 48];
-const marks = [
-  ["bold", "Жирный", Bold, "toggleBold"],
-  ["italic", "Курсив", Italic, "toggleItalic"],
-  ["underline", "Подчёркнутый", Underline, "toggleUnderline"],
-  ["strike", "Зачёркнутый", Strikethrough, "toggleStrike"],
-  ["orderedList", "Нумерация", ListOrdered, "toggleOrderedList"],
-  ["bulletList", "Маркеры", List, "toggleBulletList"],
-];
-const alignments = [
-  ["left", "По левому краю", AlignLeft],
-  ["center", "По центру", AlignCenter],
-  ["right", "По правому краю", AlignRight],
-  ["justify", "По ширине", AlignJustify],
-];
-function Tool({ title, icon: Icon, active, disabled, onClick }) {
-  return (
-    <button
-      type="button"
-      title={title}
-      aria-label={title}
-      aria-pressed={active}
-      disabled={disabled}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-    >
-      <Icon />
-    </button>
-  );
-}
-
-function linkContent(href, text) {
-  return { type: "text", text, marks: [{ type: "link", attrs: { href } }] };
+function uploadButton(name, icon, tooltip, input, allowed) {
+  return {
+    name,
+    icon,
+    tooltip,
+    isDisabled: () => !allowed,
+    exec: () => input.current.click(),
+  };
 }
 
 export default function Editor({
@@ -137,259 +34,219 @@ export default function Editor({
   onUploading,
 }) {
   const { message } = App.useApp();
+  const source = useRef(null);
+  const image = useRef(null);
+  const attachment = useRef(null);
   const [loading, setLoading] = useState(false);
-  const [initial] = useState(() => clean(value, { forEditor: true }));
-  const file = useRef();
-  const documentFile = useRef();
-  const allowed = id != null;
-  const editor = useEditor({
-    content: initial,
-    extensions,
-    shouldRerenderOnTransaction: true,
-    editorProps: {
-      attributes: {
-        class: "rich",
-        role: "textbox",
-        "aria-label": label,
-        "aria-multiline": "true",
+  const update = useEffectEvent(onChange);
+  const uploading = useEffectEvent(onUploading);
+  const readValue = useEffectEvent(() => value);
+
+  // Импорт и переход от новой задолженности к сохранённой создают новый
+  // экземпляр. Обычный ввод не должен сбрасывать выделение и историю.
+  useLayoutEffect(() => {
+    const initial = readValue() || "";
+    source.current.value = clean(initial, { forEditor: true });
+    const editor = Jodit.make(source.current, {
+      language: "ru",
+      height: "auto",
+      minHeight: 0,
+      minWidth: 0,
+      statusbar: false,
+      toolbarSticky: false,
+      toolbarAdaptive: false,
+      toolbarButtonSize: "small",
+      editorClassName: "rich",
+      placeholder: "Введите текст или вставьте из Word с помощью Ctrl+V",
+      table: { leaveStylesToPage: true },
+      link: { processVideoLink: false, processPastedLink: false },
+      buttons: [
+        "undo",
+        "redo",
+        "|",
+        "paragraph",
+        "font",
+        "fontsize",
+        "|",
+        "bold",
+        "italic",
+        "underline",
+        "strikethrough",
+        "brush",
+        "|",
+        "ul",
+        "ol",
+        "align",
+        "|",
+        "table",
+        "link",
+        uploadButton("insertImage", "image", "Изображение", image, id != null),
+        uploadButton(
+          "attachFile",
+          "file",
+          "Прикрепить документ",
+          attachment,
+          id != null,
+        ),
+        {
+          name: "eraser",
+          command: "removeFormat",
+          tooltip: "Очистить форматирование",
+        },
+      ],
+      controls: {
+        undo: { tooltip: "Отменить действие" },
+        font: { list: { Calibri: "Calibri", "'Segoe UI'": "Segoe UI" } },
+        fontsize: {
+          list: [
+            8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72,
+            96,
+          ],
+        },
       },
-      transformPastedHTML: (html) => {
-        const safe = clean(html, { forEditor: true });
-        if (/<img[^>]+src="\s*data:/i.test(safe)) {
-          message.warning("Вставьте изображение отдельным файлом");
-          return "";
+      processPasteFromWord: true,
+      askBeforePasteFromWord: false,
+      defaultActionOnPasteFromWord: "insert_as_html",
+      askBeforePasteHTML: false,
+      processPasteHTML: false,
+      events: {
+        beforePasteInsert: (html) =>
+          typeof html === "string" ? clean(html, { forEditor: true }) : html,
+      },
+    });
+    const surface = editor.editor;
+    surface.setAttribute("role", "textbox");
+    surface.setAttribute("aria-label", label);
+    surface.setAttribute("aria-multiline", "true");
+    const baseline = editor.value;
+    // У Jodit отложенное событие change. Забираем последние символы до
+    // нажатия «Сохранить», даже если сразу после ввода ушёл фокус.
+    editor.e.on("input blur afterCommand", () => editor.setEditorValue());
+    editor.e.on("change", (html) => {
+      if (html === baseline) return update(initial);
+      const hasContent =
+        surface.textContent.trim() || surface.querySelector("img,table,hr");
+      update(hasContent ? clean(html) : "");
+    });
+
+    let busy = false;
+    async function insertFile(item, picture) {
+      if (!item || busy) return;
+      if (id == null) return message.info("Сначала сохраните задолженность");
+      if (item.size > 20 * 1024 * 1024)
+        return message.error("Размер файла превышает 20 МиБ");
+      busy = true;
+      setLoading(true);
+      uploading(true);
+      try {
+        const { url, name, bytes } = await api.post(
+          "/api/import/data/v2/assets/" + scope + "/" + id,
+          asForm({ file: item }),
+        );
+        if (editor.isInDestruct) return;
+        const isImage = picture && item.type.startsWith("image/");
+        const node = document.createElement(isImage ? "img" : "a");
+        if (isImage) {
+          node.src =
+            bytes == null
+              ? host + url
+              : "data:" + item.type + ";base64," + bytes;
+          node.alt = name;
+        } else {
+          node.href = bytes == null ? host + url : "#demo-file-" + bytes;
+          node.textContent = name;
         }
-        return safe;
-      },
-      handleDOMEvents: {
-        paste: (_, event) => {
-          const data = event.clipboardData;
-          if (!data?.files.length) return false;
-          event.preventDefault();
-          insertFile(data.files[0], true);
-          return true;
-        },
-        drop: (_, event) => {
-          if (!event.dataTransfer?.files.length) return false;
-          event.preventDefault();
-          insertFile(event.dataTransfer.files[0], true);
-          return true;
-        },
-      },
-    },
-    onUpdate({ editor }) {
-      const html = editor.getHTML();
-      onChange(
-        editor.getText().trim() || /<(img|table|hr)\b/i.test(html)
-          ? clean(html)
-          : "",
-      );
-    },
-  });
-  if (!editor) return <EditorSkeleton />;
-  const chain = () => editor.chain().focus();
-
-  async function insertFile(item, image) {
-    if (!item || loading) return;
-    if (!allowed) return message.info("Сначала сохраните задолженность");
-    if (item.size > 20 * 1024 * 1024)
-      return message.error("Размер файла превышает 20 МиБ");
-    setLoading(true);
-    onUploading(true);
-    try {
-      const { url, name, bytes } = await api.post(
-        "/api/import/data/v2/assets/" + scope + "/" + id,
-        asForm({ file: item }),
-      );
-      if (editor.isDestroyed) return;
-      if (image && item.type.startsWith("image/")) {
-        chain()
-          .setImage({
-            src:
-              bytes == null
-                ? host + url
-                : "data:" + item.type + ";base64," + bytes,
-            alt: name,
-          })
-          .run();
-      } else {
-        chain()
-          .insertContent(
-            linkContent(
-              bytes == null ? host + url : "#demo-file-" + bytes,
-              name,
-            ),
-          )
-          .unsetMark("link")
-          .run();
+        editor.s.insertNode(node);
+      } catch (error) {
+        message.error(errorText(error));
+      } finally {
+        busy = false;
+        if (!editor.isInDestruct) {
+          setLoading(false);
+          uploading(false);
+        }
       }
-    } catch (error) {
-      message.error(errorText(error));
-    } finally {
-      setLoading(false);
-      onUploading(false);
     }
-  }
 
-  function editLink() {
-    const current = editor.getAttributes("link").href;
-    const input = window.prompt("Адрес ссылки", current || "https://");
-    if (input === null) return;
-    const href = input.trim();
-    if (!href) return chain().extendMarkRange("link").unsetLink().run();
-    if (!/^(https?:\/\/|mailto:)/i.test(href))
-      return message.warning("Укажите ссылку с http://, https:// или mailto:");
-    if (!current && editor.state.selection.empty)
-      return chain()
-        .insertContent(linkContent(href, href))
-        .unsetMark("link")
-        .run();
-    chain().extendMarkRange("link").setLink({ href }).run();
-  }
+    function chooseFile(event) {
+      const input = event.target;
+      insertFile(input.files[0], input === image.current);
+      input.value = "";
+    }
 
-  const style = editor.getAttributes("textStyle");
+    function transfer(event) {
+      const data = event.clipboardData || event.dataTransfer;
+      if (!data) return;
+      const html = data.getData("text/html");
+      const word = isHtmlFromWord(html);
+      if (!html && !data.files.length && event.type === "paste") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.type === "drop")
+        editor.s.insertCursorAtPoint(event.clientX, event.clientY);
+      if (data.files.length && !word) return insertFile(data.files[0], true);
+      if (!html) {
+        editor.s.insertNode(
+          document.createTextNode(data.getData("text/plain")),
+        );
+        return;
+      }
+      // Очищаем HTML до того, как плагин Word откроет его во временном документе.
+      const safe = clean(html, { wordPaste: word, forEditor: !word });
+      if (/<img[^>]+src="\s*data:/i.test(safe))
+        return message.warning("Вставьте изображение отдельным файлом");
+      if (!word) return editor.s.insertHTML(safe);
+      // Полный конвертер Word в Jodit вырезает colgroup и округляет pt.
+      // Для таблиц используем только его преобразование списков.
+      if (/<table\b/i.test(safe)) {
+        const template = document.createElement("template");
+        template.innerHTML = safe;
+        wrapWordListItems(readWordListItems(template.content));
+        return editor.s.insertHTML(
+          clean(template.innerHTML, { forEditor: true }),
+        );
+      }
+      const markup =
+        '<html xmlns:w="urn:schemas-microsoft-com:office:word"><body>' +
+        safe +
+        "</body></html>";
+      editor.e.fire("processHTML", event, markup, {
+        html: markup,
+        plain: data.getData("text/plain"),
+      });
+    }
+
+    const inputs = [image.current, attachment.current];
+    for (const input of inputs) input.addEventListener("change", chooseFile);
+    surface.addEventListener("paste", transfer, true);
+    surface.addEventListener("drop", transfer, true);
+    return () => {
+      for (const input of inputs)
+        input.removeEventListener("change", chooseFile);
+      surface.removeEventListener("paste", transfer, true);
+      surface.removeEventListener("drop", transfer, true);
+      if (busy) uploading(false);
+      editor.destruct();
+    };
+  }, [scope, id, label, message]);
+
   return (
     <div className="editor">
-      <div className="toolbar row" role="group" aria-label="Форматирование">
-        <select
-          aria-label="Стиль"
-          value={editor.getAttributes("heading").level ?? 0}
-          onChange={(e) => {
-            const level = Number(e.target.value);
-            if (level) chain().setHeading({ level }).run();
-            else chain().setParagraph().run();
-          }}
-        >
-          <option value="0">Абзац</option>
-          {[1, 2, 3, 4, 5, 6].map((level) => (
-            <option key={level} value={level}>
-              Заголовок {level}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Шрифт"
-          value={style.fontFamily?.replace(/["']/g, "") || ""}
-          onChange={(e) =>
-            e.target.value
-              ? chain().setFontFamily(e.target.value).run()
-              : chain().unsetFontFamily().run()
-          }
-        >
-          <option value="">Шрифт</option>
-          {fonts.map((font) => (
-            <option key={font}>{font}</option>
-          ))}
-        </select>
-        <select
-          aria-label="Размер"
-          value={style.fontSize || ""}
-          onChange={(e) =>
-            e.target.value
-              ? chain().setFontSize(e.target.value).run()
-              : chain().unsetFontSize().run()
-          }
-        >
-          <option value="">Размер</option>
-          {sizes.map((size) => (
-            <option key={size} value={size + "px"}>
-              {size} px
-            </option>
-          ))}
-        </select>
-        <input
-          type="color"
-          title="Цвет текста"
-          aria-label="Цвет текста"
-          defaultValue="#182433"
-          onChange={(e) => chain().setColor(e.target.value).run()}
+      <textarea ref={source} />
+      <input hidden ref={attachment} type="file" />
+      <input
+        hidden
+        ref={image}
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp"
+      />
+      {loading && (
+        <span
+          className="placeholder uploading-file"
+          role="status"
+          aria-label="Загрузка файла"
         />
-        <input
-          type="color"
-          title="Фон текста"
-          aria-label="Фон текста"
-          defaultValue="#fff092"
-          onChange={(e) => chain().setBackgroundColor(e.target.value).run()}
-        />
-        {marks.map(([mark, title, icon, command]) => (
-          <Tool
-            key={mark}
-            {...{ title, icon }}
-            active={editor.isActive(mark)}
-            onClick={() => chain()[command]().run()}
-          />
-        ))}
-        {alignments.map(([textAlign, title, icon]) => (
-          <Tool
-            key={textAlign}
-            {...{ title, icon }}
-            active={editor.isActive({ textAlign })}
-            onClick={() => chain().setTextAlign(textAlign).run()}
-          />
-        ))}
-        <Tool
-          title="Ссылка"
-          icon={Link}
-          active={editor.isActive("link")}
-          onClick={editLink}
-        />
-        <Tool
-          title="Изображение"
-          icon={ImagePlus}
-          disabled={!allowed || loading}
-          onClick={() => file.current.click()}
-        />
-        <Tool
-          title="Прикрепить документ"
-          icon={Paperclip}
-          disabled={!allowed || loading}
-          onClick={() => documentFile.current.click()}
-        />
-        <Tool
-          title="Очистить форматирование"
-          icon={RemoveFormatting}
-          onClick={() => chain().unsetAllMarks().clearNodes().run()}
-        />
-        <Tool
-          title="Отменить действие"
-          icon={Undo}
-          disabled={!editor.can().undo()}
-          onClick={() => chain().undo().run()}
-        />
-        <Tool
-          title="Повторить"
-          icon={Redo}
-          disabled={!editor.can().redo()}
-          onClick={() => chain().redo().run()}
-        />
-        {loading && (
-          <span
-            className="placeholder uploading-file"
-            role="status"
-            aria-label="Загрузка файла"
-          />
-        )}
-        <input
-          hidden
-          ref={documentFile}
-          type="file"
-          onChange={(e) => {
-            insertFile(e.target.files[0], false);
-            e.target.value = "";
-          }}
-        />
-        <input
-          hidden
-          ref={file}
-          type="file"
-          accept="image/png,image/jpeg,image/gif,image/webp"
-          onChange={(e) => {
-            insertFile(e.target.files[0], true);
-            e.target.value = "";
-          }}
-        />
-      </div>
-      <EditorContent className="editor-content" editor={editor} />
+      )}
     </div>
   );
 }

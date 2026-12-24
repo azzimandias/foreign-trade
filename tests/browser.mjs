@@ -309,7 +309,7 @@ try {
     }
   }
   await p.setViewportSize({ width: 1280, height: 720 });
-  const demoEditor = l(".tiptap[contenteditable=true]");
+  const demoEditor = l(".jodit-wysiwyg[contenteditable=true]");
   await p.goto(localhost + "engineering/1/conditions");
   await click("Создать");
   await demoEditor.fill("Нанести маркировку");
@@ -649,7 +649,7 @@ try {
         c.path.endsWith("engineering/models") && c.query.includes("orders=1"),
     ),
   );
-  const editor = l(".tiptap[contenteditable=true]");
+  const editor = l(".jodit-wysiwyg[contenteditable=true]");
   const textWidth = (surface) =>
     surface.evaluate((el) => {
       const style = getComputedStyle(el);
@@ -736,21 +736,26 @@ try {
   const conditionWidth = await textWidth(l(".conditions-body > .rich"));
   await click("Редактировать");
   await checkEditorSize("conditions", conditionWidth);
+  const tool = (name) =>
+    l('.jodit-toolbar__box [data-ref="' + name + '"] button').first();
   await editor.press("Control+a");
-  await l('.toolbar button[title="Жирный"]').click();
+  await tool("bold").click();
   await editor.locator("strong").waitFor();
-  await l('.toolbar button[title="Отменить действие"]').click();
+  await tool("undo").click();
   await editor.locator("strong").waitFor({ state: "detached" });
-  await l('.toolbar button[title="Повторить"]').click();
+  await tool("redo").click();
   await editor.locator("strong").waitFor();
   await editor.press("Control+a");
-  await l('select[aria-label="Размер"]').selectOption("20px");
-  await l('select[aria-label="Шрифт"]').selectOption("Georgia");
-  await l('.toolbar button[title="По центру"]').click();
-  await editor.locator('span[style*="20px"]').waitFor();
+  await tool("fontsize").click();
+  await click("20px");
+  await tool("font").click();
+  await click("Georgia");
+  await tool("left").click();
+  await l('.jodit-popup [data-ref="center"] button').click();
+  await editor.locator('[style*="20px"]').waitFor();
   await click("Сохранить");
   await editor.waitFor({ state: "detached" });
-  assert.match(conditions, /<strong>/);
+  assert.match(conditions, /<strong[ >]/);
   assert.match(conditions, /font-size:\s*20px/);
   assert.match(conditions, /font-family:\s*Georgia/);
   assert.match(conditions, /text-align:\s*center/);
@@ -1112,7 +1117,7 @@ try {
   await editor.first().fill("Проверка брака");
   await editor.last().fill("Возврат");
   assert.ok(
-    await l('.editor button[title="Изображение"]').first().isDisabled(),
+    await l('.editor button[aria-label="Изображение"]').first().isDisabled(),
   );
   await click("Сохранить и добавить вложения");
   await p
@@ -1131,6 +1136,8 @@ try {
     });
   await editor.last().locator("a").waitFor();
   await click("Погашено");
+  await editor.last().press("Control+End");
+  await p.keyboard.type(" XYZ");
   await click("Сохранить");
   await l(".ui-card .paid").waitFor();
   const debtWidth = await textWidth(l(".debt-list .rich").first());
@@ -1146,6 +1153,7 @@ try {
   assert.equal(writes.length, 3);
   assert.equal(writes[1].key, 51);
   assert.equal(writes[1].paid, true);
+  assert.match(writes[1].payment, /XYZ/);
   assert.match(
     writes[1].payment,
     /href="\/api\/import\/data\/v2\/assets\/debts\/51\/act.pdf"/,
@@ -1235,14 +1243,14 @@ try {
   await first("td:last-child button");
   await click("Создать");
   validation = true;
-  await l("[contenteditable]").fill("Черновик");
+  await editor.fill("Черновик");
   await click("Сохранить");
   await p.getByText("Проверьте текст").waitFor();
-  assert.equal(await l("[contenteditable]").innerText(), "Черновик");
+  assert.equal(await editor.innerText(), "Черновик");
   conflict = true;
   await click("Сохранить");
   await click("Создать");
-  await l("[contenteditable]").fill("Проверка");
+  await editor.fill("Проверка");
   await l('.editor input[accept*="image/png"]').setInputFiles({
     name: "image.png",
     mimeType: "image/png",
@@ -1322,6 +1330,150 @@ try {
   }
   await close();
 
+  // Пример разметки старого редактора со стилями Word и размерами из HTML.
+  const legacyReport = `<style>
+  p.MsoNormal { margin: 0; line-height: 18px; font-family: Calibri; letter-spacing: 1.5px; }
+  .label { font-size: 10px; font-weight: bold; font-style: italic; }
+  .unsafe { position: fixed; background-image: url(invalid); }
+</style>
+<div align="center" style="width:712px;max-width:100%;padding-top:8px"><p class="MsoNormal unsafe" style="font-size: 14px; mso-style-name: Normal"><b>PROTOCOL / ПРОТОКОЛ №1-2026 от 01.01.2026</b></p>
+<p class="MsoNormal"><span style="font-size:13px;letter-spacing:1.75px">incoming control of received consignment (order) /</span></p>
+<p class="MsoNormal">входного контроля поступившей партии (заказа) оборудования</p></div>
+<p class="MsoNormal" style="margin-top:32px;font-size:12px"><strong><em>Basic information / Общая информация по заказу</em></strong></p>
+<table width="712" cellspacing="0" cellpadding="0" border="1" style="table-layout:fixed;border-collapse:collapse;font-family:Calibri;font-size:10px">
+<colgroup><col width="51%"><col style="width:49%"></colgroup>
+<tr><td valign="top" bgcolor="#f1f1f1" style="border:1px solid black;padding:0 5pt"><p class="MsoNormal label">Order number / Номер заказа</p></td>
+<td style="padding-left:6px;vertical-align:middle"><p class="MsoNormal label">RH-A</p></td></tr>
+<tr><td style="padding:0 5pt"><p class="MsoNormal label">Invoice number / Номер инвойса</p></td>
+<td style="padding-left:6px"><p class="MsoNormal label">INV-001</p></td></tr>
+<tr><td colspan="2" align="center" style="height:25px;vertical-align:middle"><span style="font-family:'Times New Roman';font-size:11pt;letter-spacing:1px">Дата получения</span></td></tr>
+</table>`;
+  report = legacyReport;
+  await first("td:last-child button");
+  const reportLayout = async (target) => {
+    await target.locator("table").waitFor();
+    return target.evaluate((root) => {
+      const table = root.querySelector("table");
+      const cell = table.rows[0].cells[0];
+      const label = getComputedStyle(cell.querySelector("p"));
+      const style = getComputedStyle(cell);
+      const title = getComputedStyle(root.querySelector("p"));
+      const wrapper = getComputedStyle(root.querySelector("p").parentElement);
+      return {
+        wrapper: [wrapper.width, wrapper.paddingTop],
+        title: [
+          title.textAlign,
+          title.letterSpacing,
+          title.fontFamily,
+          title.position,
+        ],
+        subtitle: getComputedStyle(root.querySelector("p span")).letterSpacing,
+        table: [table.offsetWidth, getComputedStyle(table).tableLayout],
+        columns: [...table.querySelectorAll("col")].map(
+          (col) => col.style.width,
+        ),
+        rows: [...table.rows].map((row) => row.offsetHeight),
+        cell: [
+          style.backgroundColor,
+          style.verticalAlign,
+          style.paddingLeft,
+          style.borderTop,
+        ],
+        label: [label.fontSize, label.lineHeight, label.letterSpacing],
+        merged: table.rows[2].cells[0].colSpan,
+      };
+    });
+  };
+  const legacyLayout = await reportLayout(reportBody);
+  assert.deepEqual(legacyLayout.wrapper, ["712px", "8px"]);
+  assert.deepEqual(legacyLayout.title, [
+    "center",
+    "1.5px",
+    "Calibri",
+    "static",
+  ]);
+  assert.equal(legacyLayout.subtitle, "1.75px");
+  assert.deepEqual(legacyLayout.table, [712, "fixed"]);
+  assert.deepEqual(legacyLayout.columns, ["51%", "49%"]);
+  assert.ok(legacyLayout.rows[0] <= 20);
+  assert.deepEqual(legacyLayout.label, ["10px", "18px", "1.5px"]);
+  assert.equal(legacyLayout.merged, 2);
+  assert.equal(legacyLayout.cell[0], "rgb(241, 241, 241)");
+  await editReport.click();
+  assert.deepEqual(await reportLayout(editor), legacyLayout);
+  await editor.getByText("RH-A").click();
+  await p.keyboard.press("End");
+  await p.keyboard.type("X");
+  await click("Сохранить");
+  await reportBody.getByText("RH-AX").waitFor();
+  assert.doesNotMatch(report, /<style|position:|url\(|mso-style-name/i);
+  assert.deepEqual(await reportLayout(reportBody), legacyLayout);
+  await reportBody.screenshot({ path: "test-results/legacy-report.png" });
+  await editReport.click();
+  assert.deepEqual(await reportLayout(editor), legacyLayout);
+  await editor.press("Control+a");
+  await editor.evaluate((surface, html) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/html", html);
+    surface.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, legacyReport);
+  await editor.getByText("RH-A", { exact: true }).waitFor();
+  assert.deepEqual(await reportLayout(editor), legacyLayout);
+  await click("Отмена");
+  await reportBody.getByText("RH-AX").waitFor();
+  await editReport.click();
+  await editor.press("Control+a");
+  await editor.evaluate((el) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData(
+      "text/html",
+      `<html xmlns:w="urn:schemas-microsoft-com:office:word">
+      <head><style>.xl65{background-color:#eeeeee} p.MsoListParagraph{margin:0}</style></head>
+      <body><p class="MsoNormal" align="center" onclick="bad()">Протокол<o:p></o:p></p>
+      <p class="MsoListParagraph" style="mso-list:l0 level1 lfo1"><span style="mso-list:Ignore">1. </span>Первый</p>
+      <p class="MsoListParagraph" style="mso-list:l0 level1 lfo1"><span style="mso-list:Ignore">2. </span>Второй</p>
+      <p style="mso-list:l1 level1 lfo2">3. Напечатанный номер</p>
+      <table><tr><td class="xl65" colspan="2">Груз</td></tr></table></body></html>`,
+    );
+    el.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  assert.deepEqual(await editor.locator("ol li").allTextContents(), [
+    "Первый",
+    "Второй",
+  ]);
+  assert.equal(await editor.locator("[onclick], style").count(), 0);
+  assert.equal(await editor.locator("ul").count(), 0);
+  await editor.getByText("3. Напечатанный номер").waitFor();
+  assert.equal(await editor.locator("td").getAttribute("colspan"), "2");
+  assert.equal(
+    await editor
+      .locator("td")
+      .evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgb(238, 238, 238)",
+  );
+  await click("Сохранить");
+  await reportBody.getByText("Груз").waitFor();
+  await editReport.click();
+  assert.deepEqual(await editor.locator("ol li").allTextContents(), [
+    "Первый",
+    "Второй",
+  ]);
+  assert.equal(await editor.locator("td").getAttribute("colspan"), "2");
+  await click("Отмена");
+  await close();
+
   await p.goto(root + "orders/manuals/memoDI");
   const manualModal = l(".manual-modal");
   const manualWidths = new Map();
@@ -1350,7 +1502,7 @@ try {
       else manualWidths.set(width, await textWidth(surface));
       if (width === 1440) assert.ok(bounds.width > 1090);
       const buttons = manualModal.locator(
-        ".end button, .ant-upload button, .toolbar",
+        ".end button, .ant-upload button, .jodit-toolbar__box",
       );
       const positions = () =>
         buttons.evaluateAll((els) =>
@@ -1391,7 +1543,7 @@ try {
   await editor.locator("table td").waitFor();
   await editor.press("Control+End");
   await p.keyboard.type("!");
-  await p.screenshot({ path: "test-results/tiptap-manual.png" });
+  await p.screenshot({ path: "test-results/jodit-manual.png" });
   await click("Сохранить");
   await editor.waitFor({ state: "detached" });
   assert.match(manual, /font-size:\s*18px/);
@@ -1437,9 +1589,11 @@ try {
   });
   await editor.locator("img[src]").waitFor();
   await p.setViewportSize({ width: 320, height: 700 });
-  await p.screenshot({ path: "test-results/tiptap-mobile.png" });
+  await p.screenshot({ path: "test-results/jodit-mobile.png" });
   assert.equal(
-    await l(".toolbar").evaluate((el) => el.scrollWidth - el.clientWidth),
+    await l(".jodit-toolbar__box").evaluate(
+      (el) => el.scrollWidth - el.clientWidth,
+    ),
     0,
   );
   await p.setViewportSize({ width: 1440, height: 900 });
